@@ -75,7 +75,7 @@ def test_support_window_carries_only_the_page_address(qt_application):
     host.resize(900, 700)
     url = so.support_url(SUPPORT_KEY)
     assert url == "https://moskva1988.github.io/support/?app=image-manager"
-    dialog = SupportDialog(host, "Image Manager", url)
+    dialog = SupportDialog(host, "Free Image Manager", url)
     assert dialog.address.text() == url and not dialog.qr.pixmap().isNull()
     dialog._copy()
     assert qt_application.clipboard().text() == url and dialog.btn_copy.text() == "Copied"
@@ -88,7 +88,7 @@ def test_offer_has_two_answers_and_leaves_as_not_now(qt_application):
     host = QWidget()
     host.resize(900, 700)
     host.show()
-    offer = SupportOffer("Image Manager", host)
+    offer = SupportOffer("Free Image Manager", host)
     answers = []
     offer.answered.connect(answers.append)
     offer.show(host)
@@ -100,7 +100,7 @@ def test_offer_has_two_answers_and_leaves_as_not_now(qt_application):
     centre = offer.bar.geometry().center()
     assert abs(centre.x() - 600) <= 2 and abs(centre.y() - 400) <= 2     # and it stays there
     assert (offer.btn_support.text(), offer.btn_later.text()) == ("Support ♥", "Not now")
-    assert "If you like Image Manager, you can support the author." in offer.bar.content
+    assert "If you like Free Image Manager, you can support the author." in offer.bar.content
     offer.btn_support.click()
     assert answers == ["support"] and not offer.is_visible()
     offer.show(host)

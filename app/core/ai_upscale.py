@@ -56,7 +56,7 @@ def models_dir() -> Path:
         root = Path.home() / "Library" / "Application Support"
     else:
         root = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
-    return root / "ImageManager" / "models"
+    return root / "FreeImageManager" / "models"
 
 
 def model_path(name: str) -> Path | None:
@@ -103,7 +103,7 @@ def download(name: str, progress=None, cancelled=None) -> Path:
     target = folder / info["file"]
     partial = target.with_name(target.name + ".part")
     digest, done = hashlib.sha256(), 0
-    request = urllib.request.Request(info["url"], headers={"User-Agent": "ImageManager"})
+    request = urllib.request.Request(info["url"], headers={"User-Agent": "FreeImageManager"})
     try:
         with urllib.request.urlopen(request, timeout=30, context=_context()) as answer, \
                 open(partial, "wb") as out:

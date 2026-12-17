@@ -16,7 +16,7 @@ import app.ui.main_window as mw
 from app.core.excel_writer import InsertWorker
 from app.core.sheet_view import load_snapshot, take_out_pictures
 
-ORG = "ImageManagerTests"
+ORG = "FreeImageManagerTests"
 
 
 @pytest.fixture

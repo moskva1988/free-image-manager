@@ -1,15 +1,14 @@
-# Image Manager
+# Free Image Manager
 
 **Prepare photos, then put them into an Excel sheet or a Word report — with a preview that shows the real file.**
 
-[![Build](https://github.com/moskva1988/excel-image-inserter/actions/workflows/build.yml/badge.svg)](https://github.com/moskva1988/excel-image-inserter/actions/workflows/build.yml)
+[![Build](https://github.com/moskva1988/free-image-manager/actions/workflows/build.yml/badge.svg)](https://github.com/moskva1988/free-image-manager/actions/workflows/build.yml)
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/moskva1988/excel-image-inserter/releases)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS-lightgrey.svg)](https://github.com/moskva1988/free-image-manager/releases)
 
-Image Manager is a desktop program for people who fill reports with photos:
+Free Image Manager is a desktop program for people who fill reports with photos:
 inspection reports, catalogues, photo logs. It works without Excel or Word
-installed, without macros and without an internet connection. It was called
-*Excel Image Inserter* before version 2.
+installed, without macros and without an internet connection.
 
 The work goes from left to right through three tabs. The list of photos is
 one for all of them.
@@ -100,12 +99,12 @@ itself, so a page may differ from Word in small details such as line breaks.
 
 No Python is needed.
 
-1. Open the [Releases page](https://github.com/moskva1988/excel-image-inserter/releases).
+1. Open the [Releases page](https://github.com/moskva1988/free-image-manager/releases).
 2. Take the file for your system:
-   - **Windows**: `ImageManager.exe` — one file, nothing to install. The first
+   - **Windows**: `FreeImageManager.exe` — one file, nothing to install. The first
      start takes several seconds.
-   - **macOS**: `Image-Manager-macOS.zip` — unzip it and move
-     `Image Manager.app` to Applications.
+   - **macOS**: `Free-Image-Manager-macOS.zip` — unzip it and move
+     `Free Image Manager.app` to Applications.
 3. The programs are not signed. On Windows, SmartScreen may ask: *More info →
    Run anyway*. On macOS: right-click the app → *Open* → *Open*.
 
@@ -114,8 +113,8 @@ No Python is needed.
 Python 3.10 or newer.
 
 ```bash
-git clone https://github.com/moskva1988/excel-image-inserter.git
-cd excel-image-inserter
+git clone https://github.com/moskva1988/free-image-manager.git
+cd free-image-manager
 python3 -m venv venv
 source venv/bin/activate        # Windows: venv\Scripts\activate
 pip install -r requirements.txt
@@ -143,7 +142,7 @@ python -m pytest -q
 ## Build
 
 [`.github/workflows/build.yml`](.github/workflows/build.yml) runs the tests and
-builds `ImageManager.exe` and `Image Manager.app` with PyInstaller. Each built
+builds `FreeImageManager.exe` and `Free Image Manager.app` with PyInstaller. Each built
 program then checks itself (`--self-check`): it erases a patch on a picture,
 writes an Excel file and a Word file, draws a page and opens its main window
 without showing it, so a module lost in packaging is seen at once.
@@ -186,7 +185,7 @@ tests/
 
 ## Support the project
 
-Image Manager is free. The **Support** button in the header opens a window
+Free Image Manager is free. The **Support** button in the header opens a window
 with a link and a QR code. The program reminds about it rarely: the first time
 after 50 photos, then not more often than once in two weeks, and not more
 often than once a month after the Support window was opened. It never needs

@@ -1,4 +1,4 @@
-# Support Image Manager
+# Support Free Image Manager
 
 This tool is free and open-source. If it saves you hours of manual work
 with photos, consider chipping in — it helps cover development time and

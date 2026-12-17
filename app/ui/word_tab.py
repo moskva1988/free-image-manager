@@ -612,7 +612,7 @@ class WordTab(QWidget):
     def _keep_copy(self, path) -> str | None:
         """A copy of the document as it is now, to go back to."""
         try:
-            folder = tempfile.mkdtemp(prefix="image-manager-undo-")
+            folder = tempfile.mkdtemp(prefix="free-image-manager-undo-")
             copy = os.path.join(folder, Path(path).name)
             shutil.copy2(path, copy)
             return copy

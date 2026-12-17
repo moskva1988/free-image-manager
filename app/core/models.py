@@ -1,8 +1,8 @@
 # ── Constants ──────────────────────────────────────────────────────────────────
-APP_NAME = "Image Manager"
+APP_NAME = "Free Image Manager"
 APP_VERSION = "2.0.0"
 BUILD_NUMBER = "20261217"
-SETTINGS_ORG = "ImageManager"
+SETTINGS_ORG = "FreeImageManager"
 # «Support the author»: the program's key on the support page, and how many
 # photos it must have processed or inserted since the last offer before the next
 # one may come. A person is never asked before the program has worked for them.

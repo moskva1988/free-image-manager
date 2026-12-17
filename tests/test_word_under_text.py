@@ -195,7 +195,7 @@ def test_column_edges_come_from_the_file_when_a_page_draws_only_some_lines():
 
 
 # ── The Word tab ──────────────────────────────────────────────────────────────
-ORG = "ImageManagerTests"
+ORG = "FreeImageManagerTests"
 
 
 @pytest.fixture

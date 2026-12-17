@@ -8,7 +8,7 @@ from PyQt5.QtCore import QSettings
 import app.ui.main_window as mw
 from app.core.models import OFFER_AFTER_PHOTOS
 
-ORG = "ImageManagerTests"
+ORG = "FreeImageManagerTests"
 
 
 @pytest.fixture

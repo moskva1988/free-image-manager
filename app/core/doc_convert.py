@@ -62,7 +62,7 @@ def explain(kind: str, name: str = "") -> str:
     if kind == "doc":
         text = "This file is in the old Word 97-2003 format (.doc)"
         text += ", although its name ends in .docx." if named_docx else "."
-        return text + " Image Manager works with the present .docx format."
+        return text + " Free Image Manager works with the present .docx format."
     if kind == "rtf":
         return "This file is an RTF document, not a .docx one."
     if kind == "missing":

@@ -1,4 +1,4 @@
-"""A check a packaged build runs on itself: ``ImageManager --self-check``.
+"""A check a packaged build runs on itself: ``FreeImageManager --self-check``.
 
 A packaged program can lose a module or a data file that is only reached when
 a person presses a certain button. This check reaches for each of them at
@@ -116,7 +116,7 @@ def _main_window():
     from app.ui import main_window
     app = QApplication.instance() or QApplication([])
     kept = main_window.SETTINGS_ORG
-    main_window.SETTINGS_ORG = "ImageManagerSelfCheck"      # never the person's own settings
+    main_window.SETTINGS_ORG = "FreeImageManagerSelfCheck"      # never the person's own settings
     try:
         window = main_window.MainWindow()
         window.setAttribute(Qt.WA_DontShowOnScreen, True)
@@ -127,7 +127,7 @@ def _main_window():
         window.close()
         app.processEvents()
     finally:
-        QSettings("ImageManagerSelfCheck", "ImageManagerSelfCheck").clear()
+        QSettings("FreeImageManagerSelfCheck", "FreeImageManagerSelfCheck").clear()
         main_window.SETTINGS_ORG = kept
 
 

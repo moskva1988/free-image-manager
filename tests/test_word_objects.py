@@ -220,7 +220,7 @@ from PyQt5.QtWidgets import QApplication                            # noqa: E402
 
 import app.ui.main_window as mw                                     # noqa: E402
 
-ORG = "ImageManagerTests"
+ORG = "FreeImageManagerTests"
 
 
 class Page:

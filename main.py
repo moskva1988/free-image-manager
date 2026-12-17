@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Image Manager — resize, crop, stamp and re-date photos, then lay them out in Excel."""
+"""Free Image Manager — resize, crop, stamp and re-date photos, then lay them out in Excel."""
 
 import os
 import sys
@@ -7,7 +7,7 @@ import tempfile
 import traceback as _tb
 
 # Debug logging: redirect stdout/stderr to file in OS temp dir + capture unhandled exceptions
-_LOG_PATH = os.path.join(tempfile.gettempdir(), "image-manager.log")
+_LOG_PATH = os.path.join(tempfile.gettempdir(), "free-image-manager.log")
 try:
     _log_fh = open(_LOG_PATH, "a", encoding="utf-8", buffering=1)
     _log_fh.write(f"\n{'='*60}\nApp start: {__import__('datetime').datetime.now().isoformat()}\nLog: {_LOG_PATH}\n{'='*60}\n")

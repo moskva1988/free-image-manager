@@ -35,9 +35,9 @@ jobs:
         run: |
           pip install pyinstaller
           pip install -r requirements.txt
-      - name: Build ImageManager.exe
+      - name: Build FreeImageManager.exe
         run: >
-          pyinstaller --noconfirm --onefile --windowed --name "ImageManager" --icon icon.ico
+          pyinstaller --noconfirm --onefile --windowed --name "FreeImageManager" --icon icon.ico
           --collect-all qfluentwidgets --collect-all rdocx --collect-data docx
           --add-data "app/models:app/models"
           --hidden-import=cv2 --hidden-import=segno --hidden-import=piexif
@@ -47,16 +47,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: windows-build
-          path: dist/ImageManager.exe
+          path: dist/FreeImageManager.exe
       - name: Self-check the packaged program
         timeout-minutes: 5
         shell: pwsh
         run: |
           $report = Join-Path $env:RUNNER_TEMP "selfcheck.txt"
-          $p = Start-Process -FilePath "dist\ImageManager.exe" -ArgumentList "--self-check", $report -Wait -PassThru
+          $p = Start-Process -FilePath "dist\FreeImageManager.exe" -ArgumentList "--self-check", $report -Wait -PassThru
           if (Test-Path $report) { Get-Content $report }
           if ($p.ExitCode -ne 0 -or -not (Test-Path $report)) {
-            $log = Join-Path $env:TEMP "image-manager.log"
+            $log = Join-Path $env:TEMP "free-image-manager.log"
             if (Test-Path $log) { Get-Content $log -Tail 120 }
             Write-Error "The packaged program did not pass its self-check (exit code $($p.ExitCode))"
             exit 1
@@ -91,10 +91,10 @@ jobs:
               resized.save(f'icon.iconset/{name}')
           "
           iconutil -c icns icon.iconset
-      - name: Build Image Manager.app
+      - name: Build Free Image Manager.app
         run: |
           pyinstaller --noconfirm --windowed \
-            --name "Image Manager" \
+            --name "Free Image Manager" \
             --icon icon.icns \
             --collect-all qfluentwidgets --collect-all rdocx --collect-data docx \
             --add-data "app/models:app/models" \
@@ -103,20 +103,20 @@ jobs:
       - name: Zip .app
         run: |
           cd dist
-          ditto -c -k --keepParent "Image Manager.app" "Image-Manager-macOS.zip"
+          ditto -c -k --keepParent "Free Image Manager.app" "Free-Image-Manager-macOS.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: macos-build
-          path: dist/Image-Manager-macOS.zip
+          path: dist/Free-Image-Manager-macOS.zip
       - name: Self-check the packaged program
         timeout-minutes: 5
         run: |
           report="$RUNNER_TEMP/selfcheck.txt"
           code=0
-          "dist/Image Manager.app/Contents/MacOS/Image Manager" --self-check "$report" || code=$?
+          "dist/Free Image Manager.app/Contents/MacOS/Free Image Manager" --self-check "$report" || code=$?
           cat "$report" 2>/dev/null || true
           if [ "$code" -ne 0 ] || [ ! -f "$report" ]; then
-            tail -n 120 "${TMPDIR:-/tmp}/image-manager.log" 2>/dev/null || true
+            tail -n 120 "${TMPDIR:-/tmp}/free-image-manager.log" 2>/dev/null || true
             echo "The packaged program did not pass its self-check (exit code $code)"
             exit 1
           fi
@@ -139,5 +139,5 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           files: |
-            artifacts/Image-Manager-macOS.zip
-            artifacts/ImageManager.exe
+            artifacts/Free-Image-Manager-macOS.zip
+            artifacts/FreeImageManager.exe

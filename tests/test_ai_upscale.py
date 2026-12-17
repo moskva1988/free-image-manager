@@ -124,7 +124,7 @@ def test_a_download_can_be_stopped(tmp_path, monkeypatch):
 
 
 # ── In the Photos tab ─────────────────────────────────────────────────────────
-ORG = "ImageManagerTests"
+ORG = "FreeImageManagerTests"
 
 
 @pytest.fixture
