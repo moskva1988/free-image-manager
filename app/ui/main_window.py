@@ -17,7 +17,7 @@ from qfluentwidgets import (
 )
 
 from app.core.library import ImageLibrary
-from app.core.models import APP_NAME, APP_VERSION, BUILD_NUMBER, LICENSE_PAGE, SETTINGS_ORG, SUPPORT_KEY
+from app.core.models import APP_NAME, APP_VERSION, BUILD_NUMBER, LICENSE_PAGE, SETTINGS_ORG, SOURCE_PAGE, SUPPORT_KEY
 from app.core.support_offer import OfferState, support_url
 from app.core.thumbs import ThumbCache
 from app.ui.excel_tab import ExcelTab
@@ -130,9 +130,10 @@ class MainWindow(QMainWindow):
             self, f"About {APP_NAME}",
             f"<h3>{APP_NAME}</h3>"
             f"<p>Version {APP_VERSION} (build {BUILD_NUMBER})</p>"
-            f"<p>{APP_NAME} is free for private persons. Organisations need "
-            f"a paid license from Safe Sea Solutions.<br>"
-            f"<a href=\"{LICENSE_PAGE}\">{LICENSE_PAGE}</a></p>"
+            f"<p>Free for everyone, at home and at work.<br>"
+            f"Copyright © 2026 Safe Sea Solutions.<br>"
+            f"License: <a href=\"{LICENSE_PAGE}\">GNU General Public License v3</a><br>"
+            f"Source code: <a href=\"{SOURCE_PAGE}\">{SOURCE_PAGE}</a></p>"
             f"<p>Resize, crop, stamp and re-date photos,<br>"
             f"then lay them out in Excel and Word files<br>"
             f"with grouping, captions and layout control.</p>"

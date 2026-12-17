@@ -195,6 +195,10 @@ See also [DONATE.md](DONATE.md).
 
 ## License
 
-Free for private persons; an organisation needs a paid license from Safe Sea
-Solutions. The terms are in [LICENSE.txt](LICENSE.txt) and in full at
-https://moskva1988.github.io/license/.
+Free Image Manager is free for everyone — private persons and organisations
+alike — under the [GNU General Public License v3](LICENSE).
+Copyright © 2026 Safe Sea Solutions.
+
+It is built on PyQt5 and PyQt-Fluent-Widgets (both GPL v3), Pillow, OpenCV,
+openpyxl, python-docx, rdocx and segno; the AI upscale model is Real-ESRGAN
+(BSD 3-Clause, `app/models/LICENSE-Real-ESRGAN.txt`).
