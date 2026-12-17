@@ -19,7 +19,8 @@ from PyQt5.QtWidgets import (
 from qfluentwidgets import (
     BodyLabel, CaptionLabel, CheckBox, ComboBox, FluentIcon, InfoBar,
     InfoBarPosition, LineEdit, PrimaryPushButton, ProgressBar, PushButton,
-    RadioButton, Slider, SpinBox, StrongBodyLabel, ToggleButton, isDarkTheme,
+    RadioButton, Slider, SpinBox, StrongBodyLabel, ToggleButton, TransparentPushButton,
+    TransparentToolButton, isDarkTheme,
 )
 
 from app.core import ai_upscale, stamp_eraser
@@ -116,6 +117,12 @@ class PhotosTab(QWidget):
         self._preview_timer.setSingleShot(True)
         self._preview_timer.setInterval(120)
         self._preview_timer.timeout.connect(self._render_preview)
+        # zooming in asks for a sharper picture, once the zooming has paused
+        self._sharp_timer = QTimer(self)
+        self._sharp_timer.setSingleShot(True)
+        self._sharp_timer.setInterval(250)
+        self._sharp_timer.timeout.connect(self._render_preview)
+        self._asked_side = 0            # longest side asked of the last render
 
         self._build_ui()
         self.library.changed.connect(self._on_library_changed)
@@ -209,8 +216,28 @@ class PhotosTab(QWidget):
         self.btn_original.setToolTip("Show the photo before changes")
         self.btn_original.toggled.connect(self._on_original_toggled)
         head.addWidget(self.btn_original)
+        # zoom controls, as on the Word tab
+        self.btn_zoom_out = TransparentToolButton(FluentIcon.ZOOM_OUT)
+        self.btn_zoom_in = TransparentToolButton(FluentIcon.ZOOM_IN)
+        self.btn_zoom_fit = TransparentPushButton("Fit")
+        self.btn_zoom_fit.setFixedHeight(28)
+        self.btn_zoom_fit.setMinimumWidth(52)
+        for b in (self.btn_zoom_out, self.btn_zoom_in):
+            b.setFixedSize(28, 28)
+        self.btn_zoom_out.setToolTip("Zoom out (Ctrl/⌘ + wheel, or pinch on a trackpad)")
+        self.btn_zoom_in.setToolTip("Zoom in (Ctrl/⌘ + wheel, or pinch on a trackpad). "
+                                    "Zoomed in: scroll or drag to move around the photo")
+        self.btn_zoom_fit.setToolTip("Zoom shown in percent of the photo's own pixels. Click: fit the whole photo")
+        head.addWidget(self.btn_zoom_out)
+        head.addWidget(self.btn_zoom_fit)
+        head.addWidget(self.btn_zoom_in)
         lay.addLayout(head)
         self.preview = PreviewView()
+        self.btn_zoom_out.clicked.connect(lambda: self.preview.zoom_out())
+        self.btn_zoom_in.clicked.connect(lambda: self.preview.zoom_in())
+        self.btn_zoom_fit.clicked.connect(self.preview.zoom_fit)
+        self.preview.zoom_changed.connect(self._on_zoom_changed)
+        self._on_zoom_changed()
         self.preview.area_removed.connect(self._on_area_removed)
         self.preview.rect_drawn.connect(self._on_rect_drawn)
         lay.addWidget(self.preview, 1)
@@ -1134,15 +1161,52 @@ class PhotosTab(QWidget):
             self.lbl_preview_info.setText("")
             self._update_erase_status()
             return
+        if path != self._preview_path:          # another photo: the whole of it again
+            self.preview.reset_view()
+            self._preview_meta = {}
         self._preview_path = path
         self._preview_token += 1
         self._show_ai_area()
         ratio = self.preview.devicePixelRatioF()
         side = int(max(self.preview.width(), self.preview.height(), 400) * ratio)
+        self._asked_side = max(min(side, 2400), self._side_for_zoom())
         if self.cb_erase.isChecked():
             self.lbl_erase_status.setText("Looking for dates on this photo...")
         self._renderer.request(self._preview_token, path, self.build_config(),
-                               max_side=min(side, 2400), mode=self._preview_mode())
+                               max_side=self._asked_side, mode=self._preview_mode())
+
+    # How sharp the picture must be: Fit needs about the size of the view; zoomed in,
+    # as many pixels as the photo shows at this zoom, never more than the photo
+    # (or the saved result, if that is larger) has. The AI works at the size of
+    # the screen as before: at a larger one it would take minutes.
+    MAX_PREVIEW_SIDE = 8192
+
+    def _side_for_zoom(self) -> int:
+        if self.preview.is_fit() or self._preview_path is None:
+            return 0
+        src_w, src_h = self._preview_meta.get("src_size") or (0, 0)
+        if not src_w:
+            return 0
+        out_w, out_h = final_size(src_w, src_h, self.build_config())
+        have = max(src_w, src_h, out_w, out_h)
+        need = int(max(src_w, src_h) * self.preview.device_scale()) + 1
+        if self.build_config().get("ai_model"):
+            return 0
+        return min(need, have, self.MAX_PREVIEW_SIDE)
+
+    def _on_zoom_changed(self):
+        pv = self.preview
+        pct = pv.percent()
+        self.btn_zoom_fit.setText("Fit" if pct is None else f"{pct}%")
+        has = pv._pixmap is not None
+        self.btn_zoom_out.setEnabled(has and not pv.is_fit())
+        self.btn_zoom_fit.setEnabled(has and not pv.is_fit())
+        self.btn_zoom_in.setEnabled(pv.can_zoom_in())
+        want = self._side_for_zoom()
+        if want > self._asked_side * 1.02 and not self._preview_timer.isActive():
+            self._sharp_timer.start()
+        elif want <= self._asked_side:
+            self._sharp_timer.stop()
 
     def _on_preview_rendered(self, token, image, out_w, out_h, meta):
         if token != self._preview_token or self._preview_path is None:

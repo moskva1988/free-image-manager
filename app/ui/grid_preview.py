@@ -10,7 +10,7 @@ start cell follows, cell by cell), or onto another photo to swap the two.
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt5.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import QAbstractScrollArea, QFrame, QMenu, QToolTip
 from openpyxl.utils import get_column_letter
@@ -20,6 +20,7 @@ from qfluentwidgets import SmoothScrollDelegate, themeColor
 from app.core.imaging import crop_box
 from app.core.sheet_layout import Axis, DEFAULT_COL_PX, DEFAULT_ROW_PX, SheetPlan
 from app.core.thumbs import pil_to_qimage
+from app.ui.zoom_input import ZoomSteps
 
 ZOOM_STEPS = [0.4, 0.5, 0.7, 1.0]
 MAX_COL, MAX_ROW = 16384, 1048576
@@ -42,6 +43,7 @@ class GridPreview(QAbstractScrollArea):
         self._snapshot = None
         self._crop_ratio = None
         self._zoom = 0.7
+        self._steps = ZoomSteps()
         self._origin = None             # start cell the scroll position belongs to
         self._keep_scroll = False
         self._cols = Axis(DEFAULT_COL_PX)
@@ -148,16 +150,26 @@ class GridPreview(QAbstractScrollArea):
     def zoom(self) -> float:
         return self._zoom
 
-    def step_zoom(self, direction: int):
+    def step_zoom(self, direction: int, anchor=None):
+        """One zoom step. ``anchor``: a point of the viewport that stays where it is
+        (the pointer, for the wheel and a pinch); the middle of the view by default."""
         nearest = min(range(len(ZOOM_STEPS)), key=lambda i: abs(ZOOM_STEPS[i] - self._zoom))
         index = max(0, min(len(ZOOM_STEPS) - 1, nearest + direction))
         if ZOOM_STEPS[index] != self._zoom:
-            centre_x = (self.horizontalScrollBar().value() + self.viewport().width() / 2) / self._zoom
-            centre_y = (self.verticalScrollBar().value() + self.viewport().height() / 2) / self._zoom
+            hbar, vbar = self.horizontalScrollBar(), self.verticalScrollBar()
+            if anchor is None:
+                centre_x = (hbar.value() + self.viewport().width() / 2) / self._zoom
+                centre_y = (vbar.value() + self.viewport().height() / 2) / self._zoom
+                at_x, at_y = self.viewport().width() / 2, self.viewport().height() / 2
+            else:
+                at_x, at_y = anchor.x(), anchor.y()
+                centre_x = (hbar.value() + at_x - self.ROW_NUM_W) / self._zoom
+                centre_y = (vbar.value() + at_y - self.HEADER_H) / self._zoom
+                at_x, at_y = at_x - self.ROW_NUM_W, at_y - self.HEADER_H
             self._zoom = ZOOM_STEPS[index]
             self._update_scroll_range()
-            self.horizontalScrollBar().setValue(int(centre_x * self._zoom - self.viewport().width() / 2))
-            self.verticalScrollBar().setValue(int(centre_y * self._zoom - self.viewport().height() / 2))
+            hbar.setValue(int(centre_x * self._zoom - at_x))
+            vbar.setValue(int(centre_y * self._zoom - at_y))
             self.viewport().update()
             self.zoom_changed.emit(self._zoom)
 
@@ -207,10 +219,20 @@ class GridPreview(QAbstractScrollArea):
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
-            self.step_zoom(1 if event.angleDelta().y() > 0 else -1)
+            self._steps.apply(self._steps.wheel(event), self.step_zoom, event.pos())
             event.accept()
         else:
             super().wheelEvent(event)
+
+    def viewportEvent(self, event):
+        steps = self._steps.pinch(event)            # trackpad pinch
+        if steps is not None or (event.type() == QEvent.NativeGesture
+                                 and event.gestureType() == Qt.ZoomNativeGesture):
+            if steps:
+                self._steps.apply(steps, self.step_zoom, event.localPos().toPoint())
+            event.accept()
+            return True
+        return super().viewportEvent(event)
 
     def _visible(self, axis: Axis, scroll: float, length: float, limit: int):
         """(index, start in view px, size in view px) of what is in view."""

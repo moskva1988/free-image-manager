@@ -22,7 +22,7 @@ grid pages are sketched from their plan.
 
 from __future__ import annotations
 
-from PyQt5.QtCore import QPointF, QRectF, Qt, pyqtSignal
+from PyQt5.QtCore import QEvent, QPointF, QRectF, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QFont, QPainter, QPen
 from PyQt5.QtWidgets import (
     QAbstractScrollArea, QAbstractSpinBox, QCheckBox, QComboBox, QDoubleSpinBox, QFrame,
@@ -33,6 +33,7 @@ from qfluentwidgets import SmoothScrollDelegate, isDarkTheme, themeColor
 
 from app.core.doc_layout import BLOCK_COLS, DocPlan
 from app.core.imaging import crop_box
+from app.ui.zoom_input import ZoomSteps
 
 PAGE_GAP = 18           # between pages, view px
 EDGE = 16               # around the pages, view px
@@ -459,6 +460,7 @@ class PagePreview(QAbstractScrollArea):
         self._plan_page = 0                     # page where the grid pages begin
         self._label = "Page"
         self._zoom = 1.0
+        self._steps = ZoomSteps()
         self._photo_rects: list[tuple] = []     # (PhotoBox, QRectF) of the grid photos
         self._selected = None                   # {"kind": "cell", "key"} | {"kind": "block", "para", "path"}
         self._hover = None                      # the placed photo under the pointer
@@ -600,12 +602,13 @@ class PagePreview(QAbstractScrollArea):
     def zoom(self) -> float:
         return self._zoom
 
-    def step_zoom(self, direction: int):
+    def step_zoom(self, direction: int, anchor=None):
         nearest = min(range(len(ZOOM_STEPS)), key=lambda i: abs(ZOOM_STEPS[i] - self._zoom))
         index = max(0, min(len(ZOOM_STEPS) - 1, nearest + direction))
         if ZOOM_STEPS[index] != self._zoom:
-            # the point in the middle of the view stays there: one zooms into what one looks at
-            middle = QPointF(self.viewport().rect().center())
+            # the point in the middle of the view stays there (or the one under the pointer,
+            # for the wheel and a pinch): one zooms into what one looks at
+            middle = QPointF(anchor) if anchor is not None else QPointF(self.viewport().rect().center())
             spot = None
             if self._sizes:
                 page = min(range(len(self._sizes)), key=lambda i: self._away(i, middle))
@@ -687,10 +690,20 @@ class PagePreview(QAbstractScrollArea):
 
     def wheelEvent(self, event):
         if event.modifiers() & Qt.ControlModifier:
-            self.step_zoom(1 if event.angleDelta().y() > 0 else -1)
+            self._steps.apply(self._steps.wheel(event), self.step_zoom, QPointF(event.pos()))
             event.accept()
         else:
             super().wheelEvent(event)
+
+    def viewportEvent(self, event):
+        steps = self._steps.pinch(event)            # trackpad pinch
+        if steps is not None or (event.type() == QEvent.NativeGesture
+                                 and event.gestureType() == Qt.ZoomNativeGesture):
+            if steps:
+                self._steps.apply(steps, self.step_zoom, event.localPos())
+            event.accept()
+            return True
+        return super().viewportEvent(event)
 
     def _on_page(self, page: int, rect) -> QRectF:
         """A rect given in points on a page → view px."""
