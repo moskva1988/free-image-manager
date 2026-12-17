@@ -3,7 +3,6 @@
 import time
 
 import pytest
-from PIL import Image
 from PyQt5.QtCore import QEvent, QPoint, QPointF, QSettings, Qt
 from PyQt5.QtGui import QMouseEvent, QNativeGestureEvent, QWheelEvent
 from PyQt5.QtWidgets import QApplication
