@@ -142,15 +142,21 @@ python -m pytest -q
 
 ## Build
 
-[`.github/workflows/build.yml`](.github/workflows/build.yml) runs the tests and
-builds `FreeImageManager.exe` and `Free Image Manager.app` with PyInstaller. Each built
-program then checks itself (`--self-check`): it erases a patch on a picture,
-writes an Excel file and a Word file, draws a page and opens its main window
-without showing it, so a module lost in packaging is seen at once.
+[`.github/workflows/build.yml`](.github/workflows/build.yml) runs the tests on
+Windows and macOS and builds `FreeImageManager.exe` with PyInstaller.
+`Free Image Manager.app` is built on a Mac with
+[`tools/build_macos.sh`](tools/build_macos.sh), which also signs it with a
+Developer ID and has it notarized by Apple; the certificate stays in that
+Mac's keychain and is not kept on GitHub. Each built program then checks
+itself (`--self-check`): it erases a patch on a picture, writes an Excel file
+and a Word file, draws a page and opens its main window without showing it,
+so a module lost in packaging is seen at once.
 
-- *Run workflow* on a branch: the programs are kept as artifacts of the run.
-  Nothing is published.
-- A tag `v*`: the same, and the programs are attached to a GitHub release.
+- *Run workflow* on a branch: the Windows program is kept as an artifact of
+  the run. Nothing is published.
+- A tag `v*`: the Windows program goes into a draft release;
+  `tools/build_macos.sh --upload <tag>` adds the macOS one, and the release is
+  then published by hand.
 
 ## Project structure
 
@@ -198,7 +204,7 @@ See also [DONATE.md](DONATE.md).
 
 Free Image Manager is free for everyone — private persons and organisations
 alike — under the [GNU General Public License v3](LICENSE).
-Copyright © 2026 Safe Sea Solutions.
+Copyright © 2026 moskva1988.
 
 It is built on PyQt5 and PyQt-Fluent-Widgets (both GPL v3), Pillow, OpenCV,
 openpyxl, python-docx, rdocx and segno; the AI upscale model is Real-ESRGAN

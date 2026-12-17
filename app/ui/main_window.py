@@ -131,7 +131,7 @@ class MainWindow(QMainWindow):
             f"<h3>{APP_NAME}</h3>"
             f"<p>Version {APP_VERSION} (build {BUILD_NUMBER})</p>"
             f"<p>Free for everyone, at home and at work.<br>"
-            f"Copyright © 2026 Safe Sea Solutions.<br>"
+            f"Copyright © 2026 moskva1988.<br>"
             f"License: <a href=\"{LICENSE_PAGE}\">GNU General Public License v3</a><br>"
             f"Source code: <a href=\"{SOURCE_PAGE}\">{SOURCE_PAGE}</a></p>"
             f"<p>Resize, crop, stamp and re-date photos,<br>"

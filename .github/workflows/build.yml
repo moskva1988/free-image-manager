@@ -1,7 +1,11 @@
 name: Build
 
-# A tag "v*" builds and publishes a release. "Run workflow" on any branch only
-# builds: the programs are kept as artifacts of the run, nothing is published.
+# A tag "v*" tests on both systems, builds the Windows program and puts it into a
+# DRAFT release. The macOS program is built, signed and notarized on the owner's
+# Mac (tools/build_macos.sh --upload <tag>): the signing certificate is not kept
+# on GitHub. The release is published by hand once both programs are in it.
+# "Run workflow" on any branch only builds: the Windows program is kept as an
+# artifact of the run, nothing is published.
 on:
   push:
     tags: ['v*']
@@ -62,67 +66,8 @@ jobs:
             exit 1
           }
 
-  build-macos:
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - name: Install dependencies
-        run: |
-          pip install pyinstaller
-          pip install -r requirements.txt
-      - name: Create .icns icon
-        run: |
-          mkdir -p icon.iconset
-          python3 -c "
-          from PIL import Image
-          img = Image.open('icon.png')
-          sizes = {
-              'icon_16x16.png': 16, 'icon_16x16@2x.png': 32,
-              'icon_32x32.png': 32, 'icon_32x32@2x.png': 64,
-              'icon_128x128.png': 128, 'icon_128x128@2x.png': 256,
-              'icon_256x256.png': 256, 'icon_256x256@2x.png': 512,
-              'icon_512x512.png': 512, 'icon_512x512@2x.png': 1024,
-          }
-          for name, size in sizes.items():
-              resized = img.resize((size, size), Image.LANCZOS)
-              resized.save(f'icon.iconset/{name}')
-          "
-          iconutil -c icns icon.iconset
-      - name: Build Free Image Manager.app
-        run: |
-          pyinstaller --noconfirm --windowed \
-            --name "Free Image Manager" \
-            --icon icon.icns \
-            --collect-all qfluentwidgets --collect-all rdocx --collect-data docx \
-            --add-data "app/models:app/models" \
-            --hidden-import=cv2 --hidden-import=segno --hidden-import=piexif \
-            main.py
-      - name: Zip .app
-        run: |
-          cd dist
-          ditto -c -k --keepParent "Free Image Manager.app" "Free-Image-Manager-macOS.zip"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: macos-build
-          path: dist/Free-Image-Manager-macOS.zip
-      - name: Self-check the packaged program
-        timeout-minutes: 5
-        run: |
-          report="$RUNNER_TEMP/selfcheck.txt"
-          code=0
-          "dist/Free Image Manager.app/Contents/MacOS/Free Image Manager" --self-check "$report" || code=$?
-          cat "$report" 2>/dev/null || true
-          if [ "$code" -ne 0 ] || [ ! -f "$report" ]; then
-            tail -n 120 "${TMPDIR:-/tmp}/free-image-manager.log" 2>/dev/null || true
-            echo "The packaged program did not pass its self-check (exit code $code)"
-            exit 1
-          fi
-
   release:
-    needs: [tests, build-macos, build-windows]
+    needs: [tests, build-windows]
     runs-on: ubuntu-latest
     if: startsWith(github.ref, 'refs/tags/')
     permissions:
@@ -131,15 +76,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: macos-build
-          path: artifacts
-      - uses: actions/download-artifact@v4
-        with:
           name: windows-build
           path: artifacts
       - uses: softprops/action-gh-release@v2
         with:
+          draft: true
           files: |
-            artifacts/Free-Image-Manager-macOS.zip
             artifacts/FreeImageManager.exe
             LICENSE
