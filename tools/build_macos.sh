@@ -1,8 +1,8 @@
 #!/bin/bash
 # Builds, signs and notarizes the macOS program on the owner's Mac.
 #
-#   tools/build_macos.sh                 build + sign + notarize -> dist/Free-Image-Manager-macOS.zip
-#   tools/build_macos.sh --upload v2.0.0 the same, then put the zip into that GitHub release
+#   tools/build_macos.sh                 build + sign + notarize -> dist/Free-Image-Manager-macOS.dmg
+#   tools/build_macos.sh --upload v2.0.0 the same, then put the disk image into that GitHub release
 #   tools/build_macos.sh --no-notarize   build + sign only (to try things out)
 #
 # Nothing secret is kept here or on GitHub. The script takes from the login
@@ -16,7 +16,7 @@ cd "$(dirname "$0")/.."
 
 NAME="Free Image Manager"
 BUNDLE_ID="io.github.moskva1988.free-image-manager"
-ZIP="Free-Image-Manager-macOS.zip"
+DMG="Free-Image-Manager-macOS.dmg"
 PROFILE="${NOTARY_PROFILE:-fim-notary}"
 UPLOAD=""; NOTARIZE=1
 while [ $# -gt 0 ]; do
@@ -61,7 +61,7 @@ iconutil -c icns build/icon.iconset -o build/icon.icns
 
 # ── Build ────────────────────────────────────────────────────────────────────
 say "Building"
-rm -rf "dist/$NAME.app" "dist/$NAME" "dist/$ZIP"
+rm -rf "dist/$NAME.app" "dist/$NAME" "dist/$DMG"
 "$PYTHON" -m PyInstaller --noconfirm --windowed --log-level WARN \
   --name "$NAME" --icon "$PWD/build/icon.icns" \
   --osx-bundle-identifier "$BUNDLE_ID" \
@@ -102,23 +102,38 @@ REPORT="build/selfcheck.txt"; rm -f "$REPORT"
 "$MAIN" --self-check "$REPORT" >/dev/null 2>&1 || { cat "$REPORT" 2>/dev/null; echo "self-check failed" >&2; exit 1; }
 tail -n 1 "$REPORT"
 
-# ── Notarize, staple ─────────────────────────────────────────────────────────
-if [ "$NOTARIZE" = 1 ]; then
-  say "Apple's check (notarization)"
-  ditto -c -k --keepParent "$APP" build/to-notarize.zip
-  xcrun notarytool submit build/to-notarize.zip --keychain-profile "$PROFILE" --wait --timeout 45m \
+# ── Apple's check of the program itself, so that its mark travels with it ────
+notarize() {   # notarize <file>
+  xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait --timeout 45m \
     | tee build/notary.txt | grep -E "^ *(id|status):" | tail -n 2
-  grep -q "status: Accepted" build/notary.txt || { echo "Apple did not accept the program; see build/notary.txt" >&2; exit 1; }
+  grep -q "status: Accepted" build/notary.txt || { echo "Apple did not accept $1; see build/notary.txt" >&2; exit 1; }
+}
+if [ "$NOTARIZE" = 1 ]; then
+  say "Apple's check of the program (notarization)"
+  ditto -c -k --keepParent "$APP" build/to-notarize.zip
+  notarize build/to-notarize.zip
   xcrun stapler staple "$APP" >/dev/null
-  spctl -a -vv -t exec "$APP" 2>&1 | grep -E "accepted|rejected|source="
   rm -f build/to-notarize.zip
 fi
 
-# ── Pack, and put into the release if asked ──────────────────────────────────
-ditto -c -k --keepParent "$APP" "dist/$ZIP"
-say "Ready: dist/$ZIP ($(stat -f %z "dist/$ZIP") bytes)"
+# ── Disk image: the program and a shortcut to Applications to drag it onto ───
+say "Disk image"
+rm -rf build/dmg && mkdir -p build/dmg
+ditto "$APP" "build/dmg/$NAME.app"
+ln -s /Applications build/dmg/Applications
+hdiutil create -quiet -volname "$NAME" -srcfolder build/dmg -ov -format UDZO -fs HFS+ "dist/$DMG"
+rm -rf build/dmg
+codesign --force --timestamp -s "$IDENTITY" "dist/$DMG" 2>/dev/null
+if [ "$NOTARIZE" = 1 ]; then
+  say "Apple's check of the disk image"
+  notarize "dist/$DMG"
+  xcrun stapler staple "dist/$DMG" >/dev/null
+  spctl -a -vv -t open --context context:primary-signature "dist/$DMG" 2>&1 | grep -E "accepted|rejected|source="
+fi
+
+say "Ready: dist/$DMG ($(stat -f %z "dist/$DMG") bytes)"
 if [ -n "$UPLOAD" ]; then
   [ "$NOTARIZE" = 1 ] || { echo "not uploading a program Apple has not checked" >&2; exit 1; }
-  gh release upload "$UPLOAD" "dist/$ZIP" --clobber
+  gh release upload "$UPLOAD" "dist/$DMG" --clobber
   echo "uploaded to release $UPLOAD"
 fi

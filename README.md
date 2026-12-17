@@ -103,8 +103,8 @@ No Python is needed.
 2. Take the file for your system:
    - **Windows**: `FreeImageManager.exe` — one file, nothing to install. The first
      start takes several seconds.
-   - **macOS**: `Free-Image-Manager-macOS.zip` — unzip it and move
-     `Free Image Manager.app` to Applications.
+   - **macOS**: `Free-Image-Manager-macOS.dmg` — open it and drag
+     *Free Image Manager* onto *Applications*.
 3. The macOS program is signed and notarized by Apple: it opens with a
    double click. The Windows program is not signed: SmartScreen may ask —
    *More info → Run anyway*.
