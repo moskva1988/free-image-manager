@@ -195,8 +195,6 @@ See also [DONATE.md](DONATE.md).
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
-
-## Author
-
-**Ilya Moskvin** — GitHub [@moskva1988](https://github.com/moskva1988)
+Free for private persons; an organisation needs a paid license from Safe Sea
+Solutions. The terms are in [LICENSE.txt](LICENSE.txt) and in full at
+https://moskva1988.github.io/license/.

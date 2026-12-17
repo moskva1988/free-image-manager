@@ -3,6 +3,8 @@ APP_NAME = "Free Image Manager"
 APP_VERSION = "2.0.0"
 BUILD_NUMBER = "20261217"
 SETTINGS_ORG = "FreeImageManager"
+# The terms every program of the site comes with (LICENSE.txt in full).
+LICENSE_PAGE = "https://moskva1988.github.io/license/"
 # «Support the author»: the program's key on the support page, and how many
 # photos it must have processed or inserted since the last offer before the next
 # one may come. A person is never asked before the program has worked for them.
