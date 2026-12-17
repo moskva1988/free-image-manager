@@ -63,10 +63,10 @@ iconutil -c icns build/icon.iconset -o build/icon.icns
 say "Building"
 rm -rf "dist/$NAME.app" "dist/$NAME" "dist/$ZIP"
 "$PYTHON" -m PyInstaller --noconfirm --windowed --log-level WARN \
-  --name "$NAME" --icon build/icon.icns \
+  --name "$NAME" --icon "$PWD/build/icon.icns" \
   --osx-bundle-identifier "$BUNDLE_ID" \
   --collect-all qfluentwidgets --collect-all rdocx --collect-data docx \
-  --add-data "app/models:app/models" \
+  --add-data "$PWD/app/models:app/models" \
   --hidden-import=cv2 --hidden-import=segno --hidden-import=piexif \
   --specpath build --workpath build/pyinstaller \
   main.py
