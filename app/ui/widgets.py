@@ -81,7 +81,7 @@ class PreviewView(QWidget):
     by dragging. Area coordinates are pixels of the original photo.
 
     Zoom: ``Fit`` (the whole image in the view) up to ``MAX_ZOOM`` screen
-    pixels per photo pixel. The view is kept as a zoom and a centre in photo
+    pixels per photo pixel; the buttons and wheel notches go along ``LADDER``. The view is kept as a zoom and a centre in photo
     pixels, so a new picture of the same photo (another setting, a sharper
     render) lands exactly where the old one was. Frames, crosses and the
     selection band stay the same size on screen at any zoom.
@@ -92,7 +92,8 @@ class PreviewView(QWidget):
     zoom_changed = pyqtSignal()         # the zoom (or what it is relative to) changed
 
     BUTTON = 20
-    STEP = 1.25                         # one button press / wheel notch
+    LADDER = (10, 15, 25, 33, 50, 67, 100, 150, 200, 300, 400, 600, 800)   # % of the photo's pixels
+    STEP = 1.25                         # one notch of a smooth (trackpad) wheel
     MAX_ZOOM = 8.0                      # screen px per photo px: 800 %
     EDGE_GRAB = 6                       # px around a frame's outline that is "the frame"
 
@@ -202,19 +203,43 @@ class PreviewView(QWidget):
     def zoom_fit(self):
         self.reset_view()
 
+    def _percent_now(self) -> float:
+        return self.scale() * self.devicePixelRatioF() * 100
+
     def zoom_in(self, anchor=None):
-        self.zoom_by(self.STEP, anchor)
+        """To the next level of the ladder above the present zoom."""
+        if self._pixmap is None:
+            return
+        now = self._percent_now()
+        for level in self.LADDER:
+            if level > now * 1.002 and level / 100 / self.devicePixelRatioF() <= self.max_scale() * 1.001:
+                self.zoom_to(level / 100 / self.devicePixelRatioF(), anchor)
+                return
 
     def zoom_out(self, anchor=None):
-        self.zoom_by(1 / self.STEP, anchor)
+        """To the next level below; at or below Fit it is Fit again."""
+        if self._pixmap is None or self._zoom is None:
+            return
+        now = self._percent_now()
+        fit = self.fit_scale() * self.devicePixelRatioF() * 100
+        lower = [v for v in self.LADDER if v < now * 0.998 and v > fit * 1.005]
+        if lower:
+            self.zoom_to(lower[-1] / 100 / self.devicePixelRatioF(), anchor)
+        else:
+            self.reset_view()
 
     def zoom_by(self, factor: float, anchor=None):
-        """Zoom by ``factor`` keeping the point under ``anchor`` (a point in the
-        view; the middle by default) where it is."""
-        if self._pixmap is None or factor <= 0:
+        """Smooth zoom (pinch, a fine wheel) by ``factor``."""
+        if self._pixmap is not None and factor > 0:
+            self.zoom_to(self.scale() * factor, anchor)
+
+    def zoom_to(self, new: float, anchor=None):
+        """Zoom to ``new`` (logical px per photo px) keeping the point under
+        ``anchor`` (a point in the view; the middle by default) where it is."""
+        if self._pixmap is None:
             return
         fit, old = self.fit_scale(), self.scale()
-        new = min(self.max_scale(), old * factor)
+        new = min(self.max_scale(), new)
         if new <= fit * 1.005:
             self.reset_view()
             return
@@ -410,7 +435,10 @@ class PreviewView(QWidget):
         delta = event.angleDelta().y() or event.angleDelta().x()
         if event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier):
             # Ctrl (⌘ on a Mac) + wheel: zoom around the pointer
-            if delta:
+            if abs(delta) >= 120:               # a wheel notch: one level of the ladder
+                for _ in range(abs(delta) // 120):
+                    (self.zoom_in if delta > 0 else self.zoom_out)(QPointF(event.pos()))
+            elif delta:                         # a trackpad: smooth
                 self.zoom_by(self.STEP ** (delta / 120), QPointF(event.pos()))
             event.accept()
         elif self._can_pan():

@@ -110,9 +110,8 @@ def test_zoom_in_out_and_back_to_fit(win):
     pv = tab.preview
     assert pv.is_fit() and tab.btn_zoom_fit.text() == "Fit"
     assert not tab.btn_zoom_out.isEnabled() and tab.btn_zoom_in.isEnabled()
-    fit = pv.scale()
     tab.btn_zoom_in.click()
-    assert not pv.is_fit() and pv.scale() == pytest.approx(fit * 1.25)
+    assert not pv.is_fit() and pv.percent() in pv.LADDER
     assert tab.btn_zoom_fit.text() == f"{pv.percent()}%"
     tab.btn_zoom_out.click()
     assert pv.is_fit()                              # one step out of the first step is Fit again
@@ -121,6 +120,38 @@ def test_zoom_in_out_and_back_to_fit(win):
     assert pv.percent() == 800 and not tab.btn_zoom_in.isEnabled()
     tab.btn_zoom_fit.click()
     assert pv.is_fit() and tab.btn_zoom_fit.text() == "Fit"
+
+
+def test_buttons_and_notches_follow_the_ladder_of_round_levels(win):
+    tab = open_photo(win, make_photo(win.tmp, "a.jpg"))
+    pv = tab.preview
+    fit_pct = pv.scale() * pv.devicePixelRatioF() * 100
+    first = next(v for v in pv.LADDER if v > fit_pct)
+    second = pv.LADDER[pv.LADDER.index(first) + 1]
+    tab.btn_zoom_in.click()
+    assert pv.percent() == first and tab.btn_zoom_fit.text() == f"{first}%"
+    tab.btn_zoom_in.click()
+    assert pv.percent() == second
+    tab.btn_zoom_out.click()
+    assert pv.percent() == first
+    tab.btn_zoom_out.click()
+    assert pv.is_fit() and tab.btn_zoom_fit.text() == "Fit"
+    seen = []
+    for _ in range(20):                              # the whole way up: only ladder levels, 800 at the top
+        pv.zoom_in()
+        seen.append(pv.percent())
+    assert set(seen) <= set(pv.LADDER) and seen[-1] == 800 and not tab.btn_zoom_in.isEnabled()
+    # a wheel notch is one level too
+    wheel(pv, QPointF(pv.width() / 2, pv.height() / 2), -120)
+    assert pv.percent() == 600
+    # from an in-between value (a pinch) the button goes to the nearest level in its direction
+    pv.zoom_to(1.8 / pv.devicePixelRatioF())         # 180 %
+    assert pv.percent() == 180
+    pv.zoom_in()
+    assert pv.percent() == 200
+    pv.zoom_to(1.8 / pv.devicePixelRatioF())
+    pv.zoom_out()
+    assert pv.percent() == 150
 
 
 def test_percent_is_screen_pixels_per_photo_pixel(win):
@@ -140,7 +171,8 @@ def test_ctrl_wheel_zooms_around_the_pointer(win):
     tab = open_photo(win, make_photo(win.tmp, "a.jpg"))
     pv = tab.preview
     r = pv._img_rect
-    at = QPointF(r.x() + r.width() * 0.4, r.y() + r.height() * 0.45)       # a point on the photo
+    at = QPointF(r.x() + r.width() * 0.5, r.y() + r.height() * 0.5)       # the middle of the photo (off-centre points
+    # cannot stay while the photo is still hardly wider than the view)
     before = pv._to_photo(at)
     wheel(pv, at, 120 * 4)
     assert not pv.is_fit()
