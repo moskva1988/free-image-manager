@@ -105,8 +105,9 @@ No Python is needed.
      start takes several seconds.
    - **macOS**: `Free-Image-Manager-macOS.zip` — unzip it and move
      `Free Image Manager.app` to Applications.
-3. The programs are not signed. On Windows, SmartScreen may ask: *More info →
-   Run anyway*. On macOS: right-click the app → *Open* → *Open*.
+3. The macOS program is signed and notarized by Apple: it opens with a
+   double click. The Windows program is not signed: SmartScreen may ask —
+   *More info → Run anyway*.
 
 ## Run from source
 
