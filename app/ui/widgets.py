@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PyQt5.QtCore import QPointF, QRectF, Qt, QSize, QDateTime, pyqtSignal
+from PyQt5.QtCore import QDateTime, QEvent, QPoint, QPointF, QRectF, QSize, Qt, pyqtSignal
 from PyQt5.QtGui import QColor, QIcon, QPainter, QPen, QPixmap
 from PyQt5.QtWidgets import (
     QAbstractItemView, QFrame, QListView, QListWidget, QListWidgetItem,
@@ -74,17 +74,28 @@ def placeholder_icon(size: int = THUMB_SIZE) -> QIcon:
 
 
 class PreviewView(QWidget):
-    """Shows one image, fitted and centered.
+    """Shows one image, fitted and centered, and lets it be zoomed.
 
     It can also show the areas that will be erased — a dashed frame with a
     remove button in its top-right corner — and let the user mark a new area
     by dragging. Area coordinates are pixels of the original photo.
+
+    Zoom: ``Fit`` (the whole image in the view) up to ``MAX_ZOOM`` screen
+    pixels per photo pixel; the buttons and wheel notches go along ``LADDER``. The view is kept as a zoom and a centre in photo
+    pixels, so a new picture of the same photo (another setting, a sharper
+    render) lands exactly where the old one was. Frames, crosses and the
+    selection band stay the same size on screen at any zoom.
     """
 
     area_removed = pyqtSignal(dict)
     rect_drawn = pyqtSignal(int, int, int, int)
+    zoom_changed = pyqtSignal()         # the zoom (or what it is relative to) changed
 
     BUTTON = 20
+    LADDER = (10, 15, 25, 33, 50, 67, 100, 150, 200, 300, 400, 600, 800)   # % of the photo's pixels
+    STEP = 1.25                         # one notch of a smooth (trackpad) wheel
+    MAX_ZOOM = 8.0                      # screen px per photo px: 800 %
+    EDGE_GRAB = 6                       # px around a frame's outline that is "the frame"
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -94,9 +105,14 @@ class PreviewView(QWidget):
         self._areas: list[dict] = []
         self._img_rect = QRectF()
         self._select = False
-        self._drag_from = self._drag_to = None
+        self._drag_from = self._drag_to = None      # the band being drawn, in photo px
         self._hover = -1
         self._upscale = 1.0
+        self._space = None              # "photo" (view_box known) or "sheet" (a close-up sheet)
+        self._zoom: float | None = None             # logical px per photo px; None = Fit
+        self._centre = (0.0, 0.0)                   # photo px in the middle of the view
+        self._natural = 1.0             # the most Fit enlarges a small image
+        self._pan: tuple | None = None  # (mouse pos, centre) while dragging the picture
         self.setMinimumHeight(160)
         self.setMouseTracking(True)
 
@@ -104,13 +120,24 @@ class PreviewView(QWidget):
     def set_pixmap(self, pixmap: QPixmap | None, view_box=None, areas=(), upscale: float = 1.0):
         """``view_box``: (l, t, r, b) of the original shown by the image, or
         None when areas can't be drawn on it. ``upscale``: how far a small
-        image may be enlarged (a close-up is worth enlarging)."""
+        image may be enlarged (a close-up is worth enlarging). The zoom and the
+        place being looked at are kept, see ``reset_view``."""
         self._pixmap = pixmap if pixmap is not None and not pixmap.isNull() else None
         self._view_box = view_box if self._pixmap is not None else None
         self._areas = list(areas) if self._view_box else []
         self._upscale = upscale
         self._hover = -1
+        self._drag_from = self._drag_to = None
+        if self._pixmap is not None:
+            space = "photo" if self._view_box else "sheet"
+            if space != self._space:                 # the coordinates mean something else now
+                self._zoom = None
+            self._space = space
+            if self._zoom is None:
+                self._natural = self._natural_scale()
+        self._relayout()
         self.update()
+        self.zoom_changed.emit()
 
     def set_message(self, text: str):
         self._message = text
@@ -120,10 +147,148 @@ class PreviewView(QWidget):
     def set_select_mode(self, on: bool):
         self._select = on
         self._drag_from = self._drag_to = None
-        self.setCursor(Qt.CrossCursor if on else Qt.ArrowCursor)
+        self._update_cursor()
+        self.update()
+
+    # ── Zoom ──────────────────────────────────────────────────────────────
+    def _box(self) -> tuple:
+        """The part of the world the picture covers: photo px, or the sheet's own px."""
+        if self._view_box:
+            return tuple(self._view_box)
+        size = self._pixmap.size() if self._pixmap is not None else None
+        return (0, 0, size.width(), size.height()) if size else (0, 0, 1, 1)
+
+    def _natural_scale(self) -> float:
+        l, t, r, b = self._box()
+        return self._upscale * self._pixmap.width() / max(1, r - l) / self.devicePixelRatioF()
+
+    def fit_scale(self) -> float:
+        """Logical px per photo px with the whole image in view."""
+        if self._pixmap is None:
+            return 1.0
+        l, t, r, b = self._box()
+        return max(1e-6, min(self.width() / max(1, r - l), self.height() / max(1, b - t), self._natural))
+
+    def max_scale(self) -> float:
+        return max(self.fit_scale(), self.MAX_ZOOM / self.devicePixelRatioF())
+
+    def scale(self) -> float:
+        """Logical px per photo px now."""
+        return self.fit_scale() if self._zoom is None else self._zoom
+
+    def is_fit(self) -> bool:
+        return self._zoom is None
+
+    def can_zoom_in(self) -> bool:
+        return self._pixmap is not None and self.scale() < self.max_scale() * 0.999
+
+    def percent(self) -> int | None:
+        """Screen px per photo px, in percent (100 = one to one); None at Fit."""
+        return None if self._zoom is None else round(self._zoom * self.devicePixelRatioF() * 100)
+
+    def device_scale(self) -> float:
+        """Screen (device) px per photo px now."""
+        return self.scale() * self.devicePixelRatioF()
+
+    def reset_view(self):
+        """Back to Fit (a new photo)."""
+        if self._zoom is not None:
+            self._zoom = None
+            self._pan = None
+            self._relayout()
+            self.update()
+            self._update_cursor()
+            self.zoom_changed.emit()
+
+    def zoom_fit(self):
+        self.reset_view()
+
+    def _percent_now(self) -> float:
+        return self.scale() * self.devicePixelRatioF() * 100
+
+    def zoom_in(self, anchor=None):
+        """To the next level of the ladder above the present zoom."""
+        if self._pixmap is None:
+            return
+        now = self._percent_now()
+        for level in self.LADDER:
+            if level > now * 1.002 and level / 100 / self.devicePixelRatioF() <= self.max_scale() * 1.001:
+                self.zoom_to(level / 100 / self.devicePixelRatioF(), anchor)
+                return
+
+    def zoom_out(self, anchor=None):
+        """To the next level below; at or below Fit it is Fit again."""
+        if self._pixmap is None or self._zoom is None:
+            return
+        now = self._percent_now()
+        fit = self.fit_scale() * self.devicePixelRatioF() * 100
+        lower = [v for v in self.LADDER if v < now * 0.998 and v > fit * 1.005]
+        if lower:
+            self.zoom_to(lower[-1] / 100 / self.devicePixelRatioF(), anchor)
+        else:
+            self.reset_view()
+
+    def zoom_by(self, factor: float, anchor=None):
+        """Smooth zoom (pinch, a fine wheel) by ``factor``."""
+        if self._pixmap is not None and factor > 0:
+            self.zoom_to(self.scale() * factor, anchor)
+
+    def zoom_to(self, new: float, anchor=None):
+        """Zoom to ``new`` (logical px per photo px) keeping the point under
+        ``anchor`` (a point in the view; the middle by default) where it is."""
+        if self._pixmap is None:
+            return
+        fit, old = self.fit_scale(), self.scale()
+        new = min(self.max_scale(), new)
+        if new <= fit * 1.005:
+            self.reset_view()
+            return
+        if abs(new - old) < 1e-9:
+            return
+        a = QPointF(anchor) if anchor is not None else QPointF(self.width() / 2, self.height() / 2)
+        spot = self._to_photo_free(a)              # the photo point under the anchor
+        self._zoom = new
+        self._centre = (spot[0] - (a.x() - self.width() / 2) / new,
+                        spot[1] - (a.y() - self.height() / 2) / new)
+        self._relayout()
+        self.update()
+        self._update_cursor()
+        self.zoom_changed.emit()
+
+    def pan_by(self, dx: float, dy: float):
+        """Move the picture by (dx, dy) screen px."""
+        if self._zoom is None:
+            return
+        s = self._zoom
+        self._centre = (self._centre[0] - dx / s, self._centre[1] - dy / s)
+        self._relayout()
         self.update()
 
     # ── Geometry ──────────────────────────────────────────────────────────
+    def _relayout(self):
+        """Where the picture is in the view (``_img_rect``), from zoom and centre."""
+        if self._pixmap is None:
+            self._img_rect = QRectF()
+            return
+        l, t, r, b = self._box()
+        cw, ch = max(1, r - l), max(1, b - t)
+        s = self.scale()
+        w, h = cw * s, ch * s
+        if self._zoom is None:
+            cx, cy = (l + r) / 2, (t + b) / 2
+        else:
+            cx, cy = self._centre
+            half_w, half_h = self.width() / 2 / s, self.height() / 2 / s
+            cx = (l + r) / 2 if w <= self.width() else min(r - half_w, max(l + half_w, cx))
+            cy = (t + b) / 2 if h <= self.height() else min(b - half_h, max(t + half_h, cy))
+            self._centre = (cx, cy)
+        self._img_rect = QRectF(self.width() / 2 - (cx - l) * s, self.height() / 2 - (cy - t) * s, w, h)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._relayout()
+        self.zoom_changed.emit()
+
     def _to_widget(self, box) -> QRectF:
         l, t, r, b = self._view_box
         sx = self._img_rect.width() / max(1, r - l)
@@ -131,11 +296,24 @@ class PreviewView(QWidget):
         return QRectF(self._img_rect.x() + (box[0] - l) * sx, self._img_rect.y() + (box[1] - t) * sy,
                       (box[2] - box[0]) * sx, (box[3] - box[1]) * sy)
 
+    def _to_photo_free(self, pos: QPointF) -> tuple[float, float]:
+        """The photo point under a point of the view (not held to the photo's edges)."""
+        l, t, r, b = self._box()
+        if self._img_rect.isNull():
+            return (l + r) / 2, (t + b) / 2
+        fx = (pos.x() - self._img_rect.x()) / max(1e-9, self._img_rect.width())
+        fy = (pos.y() - self._img_rect.y()) / max(1e-9, self._img_rect.height())
+        return l + fx * (r - l), t + fy * (b - t)
+
     def _to_photo(self, pos: QPointF) -> tuple[float, float]:
-        l, t, r, b = self._view_box
-        fx = (pos.x() - self._img_rect.x()) / max(1.0, self._img_rect.width())
-        fy = (pos.y() - self._img_rect.y()) / max(1.0, self._img_rect.height())
-        return l + min(1.0, max(0.0, fx)) * (r - l), t + min(1.0, max(0.0, fy)) * (b - t)
+        l, t, r, b = self._box()
+        x, y = self._to_photo_free(pos)
+        return min(r, max(l, x)), min(b, max(t, y))
+
+    def _from_photo(self, x: float, y: float) -> QPointF:
+        l, t, r, b = self._box()
+        return QPointF(self._img_rect.x() + (x - l) / max(1, r - l) * self._img_rect.width(),
+                       self._img_rect.y() + (y - t) / max(1, b - t) * self._img_rect.height())
 
     def _button_rect(self, frame: QRectF) -> QRectF:
         """Remove button on the frame's top-right corner, kept inside the widget."""
@@ -149,10 +327,13 @@ class PreviewView(QWidget):
         if not self._view_box:
             return []
         out = []
+        view = QRectF(self.rect())
         for area in self._areas:
             frame = self._to_widget(area["box"]).intersected(self._img_rect)
             if frame.width() > 1 and frame.height() > 1:
-                out.append((area, frame.adjusted(-3, -3, 3, 3)))
+                frame = frame.adjusted(-3, -3, 3, 3)
+                if frame.intersects(view):
+                    out.append((area, frame))
         return out
 
     def _button_at(self, pos) -> int:
@@ -161,68 +342,142 @@ class PreviewView(QWidget):
                 return i
         return -1
 
-    # ── Mouse ─────────────────────────────────────────────────────────────
+    def _on_frame_edge(self, pos) -> bool:
+        g = self.EDGE_GRAB
+        p = QPointF(pos)
+        for _area, frame in self._frames():
+            if frame.adjusted(-g, -g, g, g).contains(p) and not frame.adjusted(g, g, -g, -g).contains(p):
+                return True
+        return False
+
+    def _can_pan(self) -> bool:
+        return self._zoom is not None and self._pixmap is not None
+
+    def _update_cursor(self):
+        if self._pan is not None:
+            self.setCursor(Qt.ClosedHandCursor)
+        elif self._hover >= 0:
+            self.setCursor(Qt.PointingHandCursor)
+        elif self._select:
+            self.setCursor(Qt.CrossCursor)
+        elif self._can_pan():
+            self.setCursor(Qt.OpenHandCursor)
+        else:
+            self.setCursor(Qt.ArrowCursor)
+
+    # ── Mouse, wheel, pinch ───────────────────────────────────────────────
     def mousePressEvent(self, event):
-        if event.button() != Qt.LeftButton or not self._view_box:
+        if event.button() == Qt.MiddleButton:
+            if self._can_pan():
+                self._start_pan(event.pos())
             return
-        i = self._button_at(event.pos())
+        if event.button() != Qt.LeftButton:
+            return
+        i = self._button_at(event.pos()) if self._view_box else -1
         if i >= 0:
             self.area_removed.emit(self._frames()[i][0])
-        elif self._select and self._img_rect.contains(event.pos()):
-            self._drag_from = self._drag_to = QPointF(event.pos())
+        elif self._select and self._view_box:
+            if self._img_rect.contains(event.pos()):
+                self._drag_from = self._drag_to = self._to_photo(QPointF(event.pos()))
+        elif self._can_pan() and not self._on_frame_edge(event.pos()):
+            self._start_pan(event.pos())
+
+    def _start_pan(self, pos):
+        self._pan = (QPointF(pos), self._centre)
+        self._update_cursor()
 
     def mouseMoveEvent(self, event):
+        if self._pan is not None:
+            start, centre = self._pan
+            self._centre = centre
+            self._pan = None
+            self.pan_by(event.pos().x() - start.x(), event.pos().y() - start.y())
+            self._pan = (start, centre)
+            return
         if self._drag_from is not None:
-            self._drag_to = QPointF(event.pos())
+            self._drag_to = self._to_photo(QPointF(event.pos()))
             self.update()
             return
         hover = self._button_at(event.pos())
         if hover != self._hover:
             self._hover = hover
-            self.setCursor(Qt.PointingHandCursor if hover >= 0
-                           else Qt.CrossCursor if self._select else Qt.ArrowCursor)
+            self._update_cursor()
             self.update()
 
     def mouseReleaseEvent(self, event):
+        if self._pan is not None and event.button() in (Qt.LeftButton, Qt.MiddleButton):
+            self._pan = None
+            self._update_cursor()
+            return
         if self._drag_from is None:
             return
-        start, end = self._drag_from, QPointF(event.pos())
+        start, end = self._drag_from, self._to_photo(QPointF(event.pos()))
         self._drag_from = self._drag_to = None
         self.update()
-        if abs(end.x() - start.x()) < 6 or abs(end.y() - start.y()) < 6:
+        s = self.scale()
+        if abs(end[0] - start[0]) * s < 6 or abs(end[1] - start[1]) * s < 6:
             return
-        x1, y1 = self._to_photo(start)
-        x2, y2 = self._to_photo(end)
+        x1, y1 = start
+        x2, y2 = end
         self.rect_drawn.emit(int(min(x1, x2)), int(min(y1, y2)),
                              int(round(max(x1, x2))), int(round(max(y1, y2))))
 
     def leaveEvent(self, _event):
         if self._hover != -1:
             self._hover = -1
+            self._update_cursor()
             self.update()
+
+    def wheelEvent(self, event):
+        if self._pixmap is None:
+            event.ignore()
+            return
+        delta = event.angleDelta().y() or event.angleDelta().x()
+        if event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier):
+            # Ctrl (⌘ on a Mac) + wheel: zoom around the pointer
+            if abs(delta) >= 120:               # a wheel notch: one level of the ladder
+                for _ in range(abs(delta) // 120):
+                    (self.zoom_in if delta > 0 else self.zoom_out)(QPointF(event.pos()))
+            elif delta:                         # a trackpad: smooth
+                self.zoom_by(self.STEP ** (delta / 120), QPointF(event.pos()))
+            event.accept()
+        elif self._can_pan():
+            pixels = event.pixelDelta()
+            if pixels.isNull():
+                angle = event.angleDelta()
+                pixels = QPoint(angle.x() // 2, angle.y() // 2)       # a notch (120) moves 60 px
+            self.pan_by(pixels.x(), pixels.y())
+            event.accept()
+        else:
+            event.ignore()
+
+    def event(self, event):
+        if event.type() == QEvent.NativeGesture and event.gestureType() == Qt.ZoomNativeGesture:
+            self.zoom_by(1.0 + event.value(), QPointF(event.localPos()))      # trackpad pinch
+            event.accept()
+            return True
+        return super().event(event)
 
     # ── Painting ──────────────────────────────────────────────────────────
     def paintEvent(self, _event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setRenderHint(QPainter.SmoothPixmapTransform)
         dark = isDarkTheme()
         p.fillRect(self.rect(), QColor(0, 0, 0, 60) if dark else QColor(0, 0, 0, 14))
         if self._pixmap is None:
             p.setPen(QColor(255, 255, 255, 140) if dark else QColor(0, 0, 0, 120))
             p.drawText(self.rect(), Qt.AlignCenter, self._message)
             return
-        ratio = self.devicePixelRatioF()
-        avail = self.size() * ratio
-        size = self._pixmap.size()
-        limit = size * self._upscale
-        if limit.width() > avail.width() or limit.height() > avail.height():
-            size = size.scaled(avail, Qt.KeepAspectRatio)
-        else:
-            size = limit
-        w, h = size.width() / ratio, size.height() / ratio
-        self._img_rect = QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h)
-        p.drawPixmap(self._img_rect, self._pixmap, QRectF(self._pixmap.rect()))
+        self._relayout()
+        # only the part in view is drawn, so a very high zoom costs no more than Fit
+        view = self._img_rect.intersected(QRectF(self.rect()))
+        if view.width() > 0 and view.height() > 0:
+            k = self._pixmap.width() / max(1e-9, self._img_rect.width())      # pixmap px per view px
+            src = QRectF((view.x() - self._img_rect.x()) * k, (view.y() - self._img_rect.y()) * k,
+                         view.width() * k, view.height() * k)
+            # up close each pixel is shown as it is, so a spot can be picked exactly
+            p.setRenderHint(QPainter.SmoothPixmapTransform, k * self.devicePixelRatioF() > 0.5)
+            p.drawPixmap(view, self._pixmap, src)
 
         accent = themeColor()
         for i, (area, frame) in enumerate(self._frames()):
@@ -244,7 +499,8 @@ class PreviewView(QWidget):
             p.drawLine(QPointF(c.x() - d, c.y() + d), QPointF(c.x() + d, c.y() - d))
 
         if self._drag_from is not None and self._drag_to is not None:
-            band = QRectF(self._drag_from, self._drag_to).normalized().intersected(self._img_rect)
+            band = QRectF(self._from_photo(*self._drag_from),
+                          self._from_photo(*self._drag_to)).normalized().intersected(self._img_rect)
             p.setPen(QPen(QColor(0, 0, 0, 170), 3))
             p.setBrush(QColor(accent.red(), accent.green(), accent.blue(), 50))
             p.drawRect(band)
