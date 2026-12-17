@@ -1,7 +1,7 @@
 # ── Constants ──────────────────────────────────────────────────────────────────
 APP_NAME = "Free Image Manager"
-APP_VERSION = "2.0.0"
-BUILD_NUMBER = "20261217.2"
+APP_VERSION = "2.1.0"
+BUILD_NUMBER = "20261218"
 SETTINGS_ORG = "FreeImageManager"
 # The program is free for everyone under the GNU GPL v3 (the LICENSE file):
 # it is built on PyQt5 and PyQt-Fluent-Widgets, which are given on those terms.

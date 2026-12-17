@@ -37,6 +37,9 @@ one for all of them.
 - **Picture watermark**: a PNG with transparency, with size, opacity, position
   and margin.
 - **Preview**: the result, the original, and a loupe, before anything is saved.
+  Zoom from *Fit* up to 800 % with the buttons, Ctrl/⌘ + wheel or a pinch; drag
+  to move the photo. The sheet and page previews of the other tabs zoom the
+  same way.
 - The originals are not changed unless you choose *Overwrite originals*.
 
 **Upscale** makes small photos larger before the other steps: plainly (smooth, with mild sharpening) or with the Real-ESRGAN AI, on the whole photo or on an area drawn on it. The AI runs on the computer itself; its small model comes with the program, the large one (67 MB) is downloaded once when asked for. The AI invents detail: check the result before using it as evidence. Real-ESRGAN by Xintao Wang, BSD 3-Clause (see `app/models/LICENSE-Real-ESRGAN.txt`).
