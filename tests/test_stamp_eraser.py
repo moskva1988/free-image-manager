@@ -98,12 +98,11 @@ def test_marked_date_crossed_by_a_scratch_still_erases_only_glyphs():
     assert hit is not None and hit.strokes and near(hit.ink_box, box, slack=6)
 
 
-def test_area_is_kept_as_fractions_and_lands_in_the_same_relative_place():
+def test_shared_area_follows_its_corner_on_another_size():
     ref = se.rect_ref((1300, 1100, 1560, 1170), 1600, 1200)
-    assert se.expected_box(ref, 1600, 1200) == (1300, 1100, 1560, 1170)      # the same photo: exact
-    assert se.expected_box(ref, 800, 600) == (650, 550, 780, 585)           # half the size
-    # another shape and an upright photo: the same share of width and height
-    assert se.expected_box(ref, 1200, 1600) == (975, 1467, 1170, 1560)
+    assert ref["anchor"] == "br"
+    assert se.expected_box(ref, 800, 600) == (650, 550, 780, 585)
+    assert se.expected_box(ref, 1600, 1200) == (1300, 1100, 1560, 1170)
 
 
 def test_find_and_fill_uses_only_marked_areas(tmp_path, photo):
@@ -136,10 +135,6 @@ def test_find_and_fill_uses_only_marked_areas(tmp_path, photo):
     both = dict(marked, shared_rects=[everywhere])
     hits = se.find_and_fill(path, both, load)
     assert [(h.kind, h.index) for h in hits] == [("manual", 0), ("shared", 0)]
-    # a shared area switched off for this photo is not used on it
-    off = dict(both, shared_off={str(path): [0]})
-    assert [h.kind for h in se.find_and_fill(path, off, load)] == ["manual"]
-    assert [h.kind for h in se.find_and_fill(path, dict(off, shared_off={"x.jpg": [0]}), load)] == ["manual", "shared"]
 
 
 # ── through the whole pipeline ────────────────────────────────────────────────

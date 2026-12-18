@@ -79,7 +79,7 @@ def test_a_date_marked_by_hand_is_erased_in_the_preview_and_in_the_file(win):
     assert tab.preview._areas == [] and not tab._erase_rects.get(path)
 
 
-def test_the_same_areas_on_every_photo_follow_the_relative_position(win):
+def test_the_same_areas_on_every_photo_follow_their_corner(win):
     out = win.tmp / "out"
     out.mkdir()
     a = make_photo(win.tmp, "a.jpg")
@@ -95,37 +95,32 @@ def test_the_same_areas_on_every_photo_follow_the_relative_position(win):
     tab.cb_erase_shared.setChecked(True)
     mark_by_hand(tab, DATE_AREA)
     assert len(tab._erase_shared) == 1 and not tab._erase_rects
-    frac = tab._erase_shared[0]["box"]
+    ref = tab._erase_shared[0]
 
     for path, (w, h) in ((b, (800, 600)), (c, (1200, 1600))):
         tab.grid.select_path(path)
         settle(tab)
         areas = tab.preview._areas
         assert [x["kind"] for x in areas] == ["shared"], path
-        want = se.expected_box({"box": frac}, w, h)             # the same share of width and height
+        want = se.expected_box(ref, w, h)                       # tied to its corner, as for every photo
         l, t, r, bt = areas[0]["box"]               # the glyphs inside it, or all of it
         assert l >= want[0] - 1 and t >= want[1] - 1 and r <= want[2] + 1 and bt <= want[3] + 1
     # processed: the date on the small photo is gone
     imaging.process_file(b, out / "b.jpg", tab.build_config())
     assert orange(b_img) > 0 and orange(Image.open(out / "b.jpg")) == 0
 
-    # the cross on a photo keeps the place there and only there
+    # the cross on a shared frame removes that area, as before: from every photo
     tab.grid.select_path(b)
     settle(tab)
     pv = tab.preview
     mouse(pv, QEvent.MouseButtonPress, pv._button_rect(pv._frames()[0][1]).center())
     settle(tab)
-    assert pv._areas == [] and tab._erase_shared_off[b] == {0}
+    assert pv._areas == [] and tab._erase_shared == []
     imaging.process_file(b, out / "b2.jpg", tab.build_config())
-    assert orange(Image.open(out / "b2.jpg")) > 0          # left untouched
+    assert orange(Image.open(out / "b2.jpg")) > 0               # left untouched
     tab.grid.select_path(a)
     settle(tab)
-    assert [x["kind"] for x in tab.preview._areas] == ["shared"]       # still on the other photo
-    tab.grid.select_path(b)
-    settle(tab)
-    tab._reset_areas()                                          # Reset brings the shared place back
-    settle(tab)
-    assert [x["kind"] for x in tab.preview._areas] == ["shared"]
+    assert tab.preview._areas == []
 
 
 def test_old_settings_do_not_break_start_up(qt_application, monkeypatch):

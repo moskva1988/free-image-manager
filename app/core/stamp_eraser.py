@@ -233,18 +233,29 @@ def _text_lines(rgb: np.ndarray, hmin: float, hmax: float, min_glyphs: int,
 
 
 # ── Areas the user marks ──────────────────────────────────────────────────────
-# An area is kept as fractions of the photo's width and height, so that it lands
-# in the same relative place on a photo of any size or orientation.
+# A marked area is tied to its nearest corner, so it can be reused on photos of
+# another size (the same rule for every photo).
 def rect_ref(box, width: int, height: int) -> dict:
-    """A marked rectangle (pixels of a width x height photo) as fractions."""
+    """A marked rectangle, tied to its nearest corner so it can be reused on
+    photos of another size."""
     l, t, r, b = box
-    return {"box": [l / width, t / height, r / width, b / height]}
+    right_side = (l + r) / 2 > width / 2
+    bottom_side = (t + b) / 2 > height / 2
+    return {
+        "anchor": ("b" if bottom_side else "t") + ("r" if right_side else "l"),
+        "dx": (width - r) if right_side else l,
+        "dy": (height - b) if bottom_side else t,
+        "w": r - l, "h": b - t, "long_side": max(width, height),
+    }
 
 
 def expected_box(ref: dict, width: int, height: int) -> tuple[int, int, int, int]:
-    """Where the area of ``ref`` lies on a width x height photo."""
-    fl, ft, fr, fb = ref["box"]
-    return round(fl * width), round(ft * height), round(fr * width), round(fb * height)
+    """Where the stamp of ``ref`` should be on a width×height photo."""
+    s = max(width, height) / ref["long_side"]
+    w, h, dx, dy = ref["w"] * s, ref["h"] * s, ref["dx"] * s, ref["dy"] * s
+    left = width - dx - w if "r" in ref["anchor"] else dx
+    top = height - dy - h if "b" in ref["anchor"] else dy
+    return int(left), int(top), int(left + w), int(top + h)
 
 
 def detect_in_rect(rgb: np.ndarray, box, tolerance: float = DEFAULT_TOLERANCE) -> StampHit | None:
@@ -313,8 +324,7 @@ def find_and_fill(path, erase: dict | None, load_rgb) -> list[StampHit]:
 
     ``erase``: {"tolerance": int,                       colour distance counted as the stamp's colour
                 "rects": {path: [rect_ref, ...]},       areas marked on this photo
-                "shared_rects": [rect_ref, ...],         areas for every photo
-                "shared_off": {path: [index, ...]}}      shared areas this photo is without
+                "shared_rects": [rect_ref, ...]}         areas for every photo
     A photo with no marked area is not even opened. An old "auto" key is
     ignored. ``load_rgb()`` returns the photo; it
     is only called when the answer is not cached. Patches are made one after
@@ -326,14 +336,13 @@ def find_and_fill(path, erase: dict | None, load_rgb) -> list[StampHit]:
     tolerance = int(erase.get("tolerance", DEFAULT_TOLERANCE))
     own = (erase.get("rects") or {}).get(path, [])
     shared = erase.get("shared_rects") or []
-    off = sorted((erase.get("shared_off") or {}).get(path, []))
     if not own and not shared:
         return []
     try:
         stamp = os.path.getmtime(path)
     except OSError:
         stamp = 0.0
-    key = (path, stamp, tolerance, tuple(off), json.dumps([own, shared], sort_keys=True))
+    key = (path, stamp, tolerance, json.dumps([own, shared], sort_keys=True))
     if key in _cache:
         _cache.move_to_end(key)
         return _cache[key]
@@ -343,8 +352,6 @@ def find_and_fill(path, erase: dict | None, load_rgb) -> list[StampHit]:
     hits: list[StampHit] = []
     for kind, refs in (("manual", own), ("shared", shared)):
         for i, ref in enumerate(refs):
-            if kind == "shared" and i in off:
-                continue
             hit = detect_in_rect(rgb, expected_box(ref, W, H), tolerance)
             if hit is not None:
                 hits.append(replace(hit, kind=kind, index=i))

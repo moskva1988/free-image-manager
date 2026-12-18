@@ -101,9 +101,8 @@ class PhotosTab(QWidget):
         self._preview_path: str | None = None
         self._preview_meta: dict = {}
         # what the user changed about the areas to erase (see stamp_eraser.find_and_fill)
-        self._erase_rects: dict[str, list] = {}     # photo -> areas marked on it (fractions of the photo)
-        self._erase_shared: list = []               # areas for every photo (fractions)
-        self._erase_shared_off: dict[str, set] = {}  # photo -> indexes of shared areas it is without
+        self._erase_rects: dict[str, list] = {}
+        self._erase_shared: list = []
         self._ai_areas: dict[str, tuple] = {}       # photo -> (l, t, r, b): the AI works only there
         self._download: ModelDownload | None = None
 
@@ -524,7 +523,7 @@ class PhotosTab(QWidget):
         self.btn_select_area.setToolTip("Drag a rectangle on the photo around what to erase")
         self.btn_select_area.toggled.connect(self._on_select_toggled)
         self.btn_reset_areas = PushButton(FluentIcon.SYNC, "Reset")
-        self.btn_reset_areas.setToolTip("Drop the areas you marked on this photo and bring back the shared ones you removed with ×")
+        self.btn_reset_areas.setToolTip("Drop the areas you marked on this photo")
         self.btn_reset_areas.clicked.connect(self._reset_areas)
         row.addWidget(self.btn_select_area)
         row.addWidget(self.btn_reset_areas)
@@ -533,7 +532,7 @@ class PhotosTab(QWidget):
 
         self.cb_erase_shared = CheckBox("Use the areas I select on every photo")
         self.cb_erase_shared.setToolTip(
-            "A selected area is kept as a place on the photo (a share of its width and height) and erased in the same place on all of them")
+            "A selected area is tied to its corner of the photo and erased on all of them")
         box.addWidget(self.cb_erase_shared)
 
         sens = QHBoxLayout()
@@ -556,7 +555,6 @@ class PhotosTab(QWidget):
             "tolerance": self.slider_erase_tol.value(),
             "rects": {k: list(v) for k, v in self._erase_rects.items() if v},
             "shared_rects": list(self._erase_shared),
-            "shared_off": {k: sorted(v) for k, v in self._erase_shared_off.items() if v},
         }
 
     def _sync_erase(self, *_):
@@ -610,8 +608,8 @@ class PhotosTab(QWidget):
             if 0 <= area["index"] < len(rects):
                 rects.pop(area["index"])
         elif area["kind"] == "shared":
-            if 0 <= area["index"] < len(self._erase_shared):    # only this photo goes without it
-                self._erase_shared_off.setdefault(path, set()).add(area["index"])
+            if 0 <= area["index"] < len(self._erase_shared):
+                self._erase_shared.pop(area["index"])
         elif area["kind"] == "ai":
             self._ai_areas.pop(path, None)
             self._show_ai_area()
@@ -637,7 +635,6 @@ class PhotosTab(QWidget):
     def _reset_areas(self):
         path = self._preview_path
         if path is not None:
-            self._erase_shared_off.pop(path, None)
             self._erase_rects.pop(path, None)
             self._schedule_preview()
 

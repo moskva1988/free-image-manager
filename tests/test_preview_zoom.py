@@ -279,8 +279,9 @@ def test_a_selected_area_is_the_same_photo_pixels_at_any_zoom(win):
         assert abs(zoomed_val - w) <= 1
     # what the tab keeps for the photo (relative to the corner): the same at both zooms
     zoomed = tab._erase_rects[path][-1]
-    for a, b in zip(zoomed["box"], at_fit["box"]):
-        assert abs(a - b) * 1600 <= tol_fit + 1
+    assert zoomed["anchor"] == at_fit["anchor"]
+    for key in ("dx", "dy", "w", "h"):
+        assert abs(zoomed[key] - at_fit[key]) <= tol_fit
 
 
 def test_frames_keep_their_size_and_a_cross_still_removes_the_area(win):
