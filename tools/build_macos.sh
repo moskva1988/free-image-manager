@@ -103,7 +103,15 @@ REPORT="build/selfcheck.txt"; rm -f "$REPORT"
 tail -n 1 "$REPORT"
 
 # ── Apple's check of the program itself, so that its mark travels with it ────
+unlocked() {   # the notary password is kept where a locked Mac cannot read it
+  local said=0
+  while ioreg -n Root -d1 -w0 2>/dev/null | grep -q '"CGSSessionScreenIsLocked"=Yes'; do
+    [ "$said" = 1 ] || { echo "The Mac is locked: waiting for it to be unlocked..."; said=1; }
+    sleep 10
+  done
+}
 notarize() {   # notarize <file>
+  unlocked
   xcrun notarytool submit "$1" --keychain-profile "$PROFILE" --wait --timeout 45m \
     | tee build/notary.txt | grep -E "^ *(id|status):" | tail -n 2
   grep -q "status: Accepted" build/notary.txt || { echo "Apple did not accept $1; see build/notary.txt" >&2; exit 1; }
