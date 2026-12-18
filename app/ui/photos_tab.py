@@ -24,7 +24,7 @@ from qfluentwidgets import (
 )
 
 from app.core import ai_upscale, stamp_eraser
-from app.core.batch_processor import BatchWorker, EraseCheckWorker, plan_outputs
+from app.core.batch_processor import BatchWorker, plan_outputs
 from app.core.imaging import (
     DATE_FORMATS, FONTS, POSITIONS, final_size, with_defaults,
 )
@@ -101,10 +101,9 @@ class PhotosTab(QWidget):
         self._preview_path: str | None = None
         self._preview_meta: dict = {}
         # what the user changed about the areas to erase (see stamp_eraser.find_and_fill)
-        self._erase_excluded: dict[str, list] = {}
-        self._erase_rects: dict[str, list] = {}
-        self._erase_shared: list = []
-        self._check_worker: EraseCheckWorker | None = None
+        self._erase_rects: dict[str, list] = {}     # photo -> areas marked on it (fractions of the photo)
+        self._erase_shared: list = []               # areas for every photo (fractions)
+        self._erase_shared_off: dict[str, set] = {}  # photo -> indexes of shared areas it is without
         self._ai_areas: dict[str, tuple] = {}       # photo -> (l, t, r, b): the AI works only there
         self._download: ModelDownload | None = None
 
@@ -507,7 +506,7 @@ class PhotosTab(QWidget):
     # ── Erase date ────────────────────────────────────────────────────────
     def _build_erase_card(self, parent):
         card, lay = make_card("Erase date")
-        self.cb_erase = CheckBox("Find and erase dates printed on the photos")
+        self.cb_erase = CheckBox("Erase dates printed on the photos")
         self.cb_erase.toggled.connect(self._sync_erase)
         lay.addWidget(self.cb_erase)
 
@@ -525,7 +524,7 @@ class PhotosTab(QWidget):
         self.btn_select_area.setToolTip("Drag a rectangle on the photo around what to erase")
         self.btn_select_area.toggled.connect(self._on_select_toggled)
         self.btn_reset_areas = PushButton(FluentIcon.SYNC, "Reset")
-        self.btn_reset_areas.setToolTip("Bring back the areas found on this photo and drop the ones you marked on it")
+        self.btn_reset_areas.setToolTip("Drop the areas you marked on this photo and bring back the shared ones you removed with ×")
         self.btn_reset_areas.clicked.connect(self._reset_areas)
         row.addWidget(self.btn_select_area)
         row.addWidget(self.btn_reset_areas)
@@ -534,7 +533,7 @@ class PhotosTab(QWidget):
 
         self.cb_erase_shared = CheckBox("Use the areas I select on every photo")
         self.cb_erase_shared.setToolTip(
-            "A selected area is tied to its corner of the photo and erased on all of them")
+            "A selected area is kept as a place on the photo (a share of its width and height) and erased in the same place on all of them")
         box.addWidget(self.cb_erase_shared)
 
         sens = QHBoxLayout()
@@ -547,16 +546,6 @@ class PhotosTab(QWidget):
         sens.addWidget(self.slider_erase_tol, 1)
         box.addLayout(sens)
 
-        check = QHBoxLayout()
-        self.btn_check_all = PushButton(FluentIcon.SEARCH, "Check all photos")
-        self.btn_check_all.setToolTip("Look for dates on every photo and mark the ones where none is found")
-        self.btn_check_all.clicked.connect(self._check_all)
-        self.lbl_check = CaptionLabel("")
-        self.lbl_check.setWordWrap(True)
-        check.addWidget(self.btn_check_all)
-        check.addWidget(self.lbl_check, 1)
-        box.addLayout(check)
-
         lay.addWidget(self.erase_box)
         parent.addWidget(card)
 
@@ -564,11 +553,10 @@ class PhotosTab(QWidget):
         if not self.cb_erase.isChecked():
             return None
         return {
-            "auto": True,
             "tolerance": self.slider_erase_tol.value(),
-            "excluded": {k: list(v) for k, v in self._erase_excluded.items() if v},
             "rects": {k: list(v) for k, v in self._erase_rects.items() if v},
             "shared_rects": list(self._erase_shared),
+            "shared_off": {k: sorted(v) for k, v in self._erase_shared_off.items() if v},
         }
 
     def _sync_erase(self, *_):
@@ -582,8 +570,6 @@ class PhotosTab(QWidget):
                 self.btn_select_area.setChecked(False)
             if self.btn_loupe.isChecked():
                 self.btn_loupe.setChecked(False)
-            self.grid.set_flagged(())
-            self.lbl_check.setText("")
         if self.rb_wm_date.isChecked():
             self._sync_watermark_mode_visibility()
         self._schedule_preview()
@@ -619,16 +605,13 @@ class PhotosTab(QWidget):
         path = self._preview_path
         if path is None:
             return
-        if area["kind"] == "auto":      # remember a point inside it: found again, dropped again
-            l, t, r, b = area["box"]
-            self._erase_excluded.setdefault(path, []).append(((l + r) // 2, (t + b) // 2))
-        elif area["kind"] == "manual":
+        if area["kind"] == "manual":
             rects = self._erase_rects.get(path, [])
             if 0 <= area["index"] < len(rects):
                 rects.pop(area["index"])
         elif area["kind"] == "shared":
-            if 0 <= area["index"] < len(self._erase_shared):
-                self._erase_shared.pop(area["index"])
+            if 0 <= area["index"] < len(self._erase_shared):    # only this photo goes without it
+                self._erase_shared_off.setdefault(path, set()).add(area["index"])
         elif area["kind"] == "ai":
             self._ai_areas.pop(path, None)
             self._show_ai_area()
@@ -654,34 +637,9 @@ class PhotosTab(QWidget):
     def _reset_areas(self):
         path = self._preview_path
         if path is not None:
-            self._erase_excluded.pop(path, None)
+            self._erase_shared_off.pop(path, None)
             self._erase_rects.pop(path, None)
             self._schedule_preview()
-
-    def _check_all(self):
-        if self._check_worker is not None or not self.library.count():
-            return
-        self.btn_check_all.setEnabled(False)
-        self.lbl_check.setText("Checking...")
-        self._check_worker = EraseCheckWorker(self.library.paths(), self.build_config())
-        self._check_worker.progress.connect(
-            lambda i, n: self.lbl_check.setText(f"Checking {i}/{n}..."))
-        self._check_worker.done.connect(self._on_check_done)
-        self._check_worker.start()
-
-    def _on_check_done(self, found: dict):
-        self._check_worker = None
-        self.btn_check_all.setEnabled(True)
-        missing = [p for p, n in found.items() if n == 0]
-        self.grid.set_flagged(missing)
-        total = len(found)
-        if not missing:
-            self.lbl_check.setText(f"A date is found on all {total} photos.")
-        else:
-            self.lbl_check.setText(
-                f"Found on {total - len(missing)} of {total}. The other {len(missing)} "
-                "are marked ⚠ and selected: open each and select the area, if it has a date.")
-            self.grid.select_paths(missing)
 
     # ── Watermark ─────────────────────────────────────────────────────────
     def _build_watermark_card(self, parent):
@@ -1170,8 +1128,6 @@ class PhotosTab(QWidget):
         ratio = self.preview.devicePixelRatioF()
         side = int(max(self.preview.width(), self.preview.height(), 400) * ratio)
         self._asked_side = max(min(side, 2400), self._side_for_zoom())
-        if self.cb_erase.isChecked():
-            self.lbl_erase_status.setText("Looking for dates on this photo...")
         self._renderer.request(self._preview_token, path, self.build_config(),
                                max_side=self._asked_side, mode=self._preview_mode())
 
@@ -1236,14 +1192,14 @@ class PhotosTab(QWidget):
         if not self.cb_erase.isChecked():
             return
         if self._preview_path is None:
-            self.lbl_erase_status.setText("Add photos: dates are looked for automatically.")
+            self.lbl_erase_status.setText("Add photos, then press Select area and drag over the date.")
             return
         areas = self._preview_meta.get("areas", [])
         if self.btn_select_area.isChecked():
             self.lbl_erase_status.setText("Drag a rectangle on the photo around what to erase.")
         elif not areas:
             self.lbl_erase_status.setText(
-                "No date found on this photo. If it has one, press Select area and mark it.")
+                "No area is selected on this photo. If it has a date, press Select area and drag over it.")
         else:
             n = len(areas)
             self.lbl_erase_status.setText(
@@ -1315,7 +1271,7 @@ class PhotosTab(QWidget):
         self.progress.setValue(int((current - 1) / total * 100) if total else 0)
         self.lbl_status.setText(f"Processing {current}/{total}: {name}")
 
-    def _on_done(self, written, errors, no_date):
+    def _on_done(self, written, errors):
         self._worker = None
         self.btn_process.setEnabled(True)
         self.btn_cancel.hide()
@@ -1327,18 +1283,7 @@ class PhotosTab(QWidget):
             self._on_library_changed()
         n = len(written)
         self.photos_done.emit(n)
-        self.grid.set_flagged(())
-        self.lbl_check.setText("")
-        if not errors and no_date:
-            self.lbl_status.setText(
-                f"Done. Processed {n}; no date was found on {len(no_date)} of them.")
-            shown = "\n".join(f"• {name}" for name in no_date[:15])
-            more = f"\n…and {len(no_date) - 15} more" if len(no_date) > 15 else ""
-            QMessageBox.information(
-                self, "No date found on some photos",
-                f"Processed {n} image(s). On {len(no_date)} of them no date was found, "
-                f"so nothing was erased there:\n\n{shown}{more}")
-        elif not errors:
+        if not errors:
             self.lbl_status.setText(f"Done. Processed {n} image{'s' if n != 1 else ''}.")
             InfoBar.success("Done", f"Processed {n} image{'s' if n != 1 else ''}.",
                             duration=4000, position=InfoBarPosition.BOTTOM,
@@ -1361,7 +1306,4 @@ class PhotosTab(QWidget):
         if self._worker is not None:
             self._worker.cancel()
             self._worker.wait(5000)
-        if self._check_worker is not None:
-            self._check_worker.cancel()
-            self._check_worker.wait(5000)
         self._renderer.stop()

@@ -69,6 +69,14 @@ def make_photo(folder, name, size=(1600, 1200), date=True):
     return str(path)
 
 
+def mark_the_date(tab, path):
+    """Mark the printed date of make_photo's 1600x1200 photo, as a person would by hand."""
+    from app.core import stamp_eraser
+    tab._erase_rects.setdefault(path, []).append(stamp_eraser.rect_ref((1150, 1080, 1570, 1180), 1600, 1200))
+    tab._schedule_preview()
+    settle(tab)
+
+
 def open_photo(win, path):
     tab = win.photos_tab
     win.library.add([path])
@@ -271,18 +279,17 @@ def test_a_selected_area_is_the_same_photo_pixels_at_any_zoom(win):
         assert abs(zoomed_val - w) <= 1
     # what the tab keeps for the photo (relative to the corner): the same at both zooms
     zoomed = tab._erase_rects[path][-1]
-    assert zoomed["anchor"] == at_fit["anchor"]
-    for key in ("dx", "dy", "w", "h"):
-        assert abs(zoomed[key] - at_fit[key]) <= tol_fit
+    for a, b in zip(zoomed["box"], at_fit["box"]):
+        assert abs(a - b) * 1600 <= tol_fit + 1
 
 
 def test_frames_keep_their_size_and_a_cross_still_removes_the_area(win):
     path = make_photo(win.tmp, "a.jpg")
     tab = open_photo(win, path)
     tab.cb_erase.setChecked(True)
-    settle(tab)
+    mark_the_date(tab, path)
     pv = tab.preview
-    assert pv._areas, "the date should be found"
+    assert pv._areas, "the marked area should be shown"
     area = pv._areas[0]
     for steps in (0, 4, 8):
         pv.reset_view()
@@ -303,9 +310,10 @@ def test_frames_keep_their_size_and_a_cross_still_removes_the_area(win):
 
 
 def test_a_frame_out_of_view_has_no_cross(win):
-    tab = open_photo(win, make_photo(win.tmp, "a.jpg"))
+    path = make_photo(win.tmp, "a.jpg")
+    tab = open_photo(win, path)
     tab.cb_erase.setChecked(True)
-    settle(tab)
+    mark_the_date(tab, path)
     pv = tab.preview
     for _ in range(8):
         pv.zoom_in()
@@ -316,9 +324,10 @@ def test_a_frame_out_of_view_has_no_cross(win):
 
 
 def test_dragging_a_frame_edge_does_not_pan(win):
-    tab = open_photo(win, make_photo(win.tmp, "a.jpg"))
+    path = make_photo(win.tmp, "a.jpg")
+    tab = open_photo(win, path)
     tab.cb_erase.setChecked(True)
-    settle(tab)
+    mark_the_date(tab, path)
     pv = tab.preview
     for _ in range(4):
         pv.zoom_in()

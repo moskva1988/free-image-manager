@@ -39,33 +39,37 @@ def _photo_file(folder: str) -> str:
 
 
 def _date_on_a_large_photo(folder: str) -> str:
-    """A date on a 12-megapixel photo, found and erased the way the Photos tab
-    does it: in a thread of its own. Returns how long it took."""
+    """A date on a 12-megapixel photo, erased in the place a person marked, the way
+    the Photos tab does it: in a thread of its own. Returns how long it took."""
     import threading
     import time
     from PIL import Image, ImageDraw, ImageFont
-    from app.core import imaging
+    from app.core import imaging, stamp_eraser
     photo = Image.linear_gradient("L").resize((4000, 3000)).convert("RGB")
     draw = ImageDraw.Draw(photo)
-    for y in range(300, 2700, 200):                 # a notice in the scene: not a date
+    for y in range(300, 2700, 200):                 # a notice in the scene: left as it is
         draw.text((300, y), "NO SMOKING  PUMP ROOM  VALVE 12", fill=(20, 20, 20),
                   font=ImageFont.load_default(110))
     draw.text((2700, 2800), "2024/10/06 10:51", fill=(255, 150, 20), font=ImageFont.load_default(120))
     path = os.path.join(folder, "large.jpg")
     photo.save(path, quality=88)
-    cfg = imaging.with_defaults({"erase": {"auto": True}})
+    marked = stamp_eraser.rect_ref((2600, 2750, 3900, 2980), 4000, 3000)     # dragged over the date
+    cfg = imaging.with_defaults({"erase": {"rects": {path: [marked]}}})
     result = {}
 
     def work():
         started = time.time()
-        result["areas"] = len(imaging.erase_hits(path, cfg))
+        hits = imaging.erase_hits(path, cfg)
+        result["areas"] = len(hits)
+        result["strokes"] = bool(hits) and hits[0].strokes
         result["seconds"] = time.time() - started
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()
     thread.join(90)
     assert not thread.is_alive(), "still busy after 90 seconds"
-    assert result["areas"] == 1, f"{result['areas']} areas found instead of the one date"
+    assert result["areas"] == 1 and result["strokes"], \
+        f"{result['areas']} areas erased instead of the one marked date"
     return f"{result['seconds']:.1f} s"
 
 

@@ -521,7 +521,6 @@ class ThumbGrid(QListWidget):
         self._thumbs = thumbs
         self._placeholder = placeholder_icon()
         self._by_path: dict[str, QListWidgetItem] = {}
-        self._flagged: set[str] = set()
         self.setViewMode(QListView.IconMode)
         self.setResizeMode(QListView.Adjust)
         self.setMovement(QListView.Static)
@@ -583,13 +582,7 @@ class ThumbGrid(QListWidget):
                 item.setIcon(QIcon(pm))
 
     def _label(self, path) -> str:
-        return ("⚠ " if path in self._flagged else "") + Path(path).name
-
-    def set_flagged(self, paths):
-        """Mark photos that need a look (shown with a warning sign)."""
-        self._flagged = set(paths)
-        for path, item in self._by_path.items():
-            item.setText(self._label(path))
+        return Path(path).name
 
     def select_paths(self, paths):
         self.clearSelection()
