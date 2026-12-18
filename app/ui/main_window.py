@@ -17,6 +17,7 @@ from qfluentwidgets import (
 )
 
 from app.core.library import ImageLibrary
+from app.ui.app_icon import app_icon
 from app.core.models import APP_NAME, APP_VERSION, BUILD_NUMBER, LICENSE_PAGE, SETTINGS_ORG, SOURCE_PAGE, SUPPORT_KEY
 from app.core.support_offer import OfferState, support_url
 from app.core.thumbs import ThumbCache
@@ -32,6 +33,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(app_icon())
         self.setMinimumSize(1100, 680)
         self._settings = QSettings(SETTINGS_ORG, SETTINGS_ORG)
         self.library = ImageLibrary(self)

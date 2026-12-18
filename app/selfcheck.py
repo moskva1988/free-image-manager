@@ -110,6 +110,16 @@ def _support_code():
     assert len(qr_matrix(support_url(SUPPORT_KEY))) > 20
 
 
+def _program_icon():
+    """The icon file came along with the program (the window's own icon is
+    looked at in the main-window step, where the application exists)."""
+    from PIL import Image
+    from app.ui.app_icon import icon_path
+    assert icon_path().is_file(), f"no icon file at {icon_path()}"
+    with Image.open(icon_path()) as picture:
+        assert min(picture.size) >= 16
+
+
 def _main_window():
     from PyQt5.QtCore import QSettings, Qt
     from PyQt5.QtWidgets import QApplication
@@ -124,6 +134,7 @@ def _main_window():
         window.show()
         app.processEvents()
         assert not window.grab().isNull()
+        assert not window.windowIcon().isNull(), "the window has no icon"
         window.close()
         app.processEvents()
     finally:
@@ -143,6 +154,7 @@ def run(report=print) -> int:
             ("Word file drawn as a page", lambda: _word_file(photo)),
             ("AI upscale model", _ai_upscale),
             ("support QR code", _support_code),
+            ("program icon", _program_icon),
             ("main window", _main_window),
         ]
         for name, step in steps:

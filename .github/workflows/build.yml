@@ -43,7 +43,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --onefile --windowed --name "FreeImageManager" --icon icon.ico
           --collect-all qfluentwidgets --collect-all rdocx --collect-data docx
-          --add-data "app/models:app/models"
+          --add-data "app/models:app/models" --add-data "icon.ico:."
           --hidden-import=cv2 --hidden-import=segno --hidden-import=piexif
           --hidden-import=win32file --hidden-import=win32con --hidden-import=pywintypes
           --hidden-import=pythoncom --hidden-import=win32com.client

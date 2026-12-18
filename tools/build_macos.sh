@@ -66,7 +66,7 @@ rm -rf "dist/$NAME.app" "dist/$NAME" "dist/$DMG"
   --name "$NAME" --icon "$PWD/build/icon.icns" \
   --osx-bundle-identifier "$BUNDLE_ID" \
   --collect-all qfluentwidgets --collect-all rdocx --collect-data docx \
-  --add-data "$PWD/app/models:app/models" \
+  --add-data "$PWD/app/models:app/models" --add-data "$PWD/icon.png:." \
   --hidden-import=cv2 --hidden-import=segno --hidden-import=piexif \
   --specpath build --workpath build/pyinstaller \
   main.py

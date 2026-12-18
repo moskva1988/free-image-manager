@@ -35,6 +35,7 @@ QApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
 from qfluentwidgets import setTheme, Theme  # noqa: E402
 
 from app.core.models import SETTINGS_ORG  # noqa: E402
+from app.ui.app_icon import app_icon, claim_taskbar  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 
 
@@ -67,7 +68,9 @@ def self_check() -> int:
 def main():
     if "--self-check" in sys.argv:
         sys.exit(self_check())
+    claim_taskbar()
     app = QApplication(sys.argv)
+    app.setWindowIcon(app_icon())
     _load_initial_theme()
     win = MainWindow()
     screen = app.primaryScreen().availableGeometry()
