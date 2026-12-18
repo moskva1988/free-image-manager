@@ -28,10 +28,14 @@ one for all of them.
 - **Dates**: set the Created and Modified time of the file, and the EXIF
   `DateTimeOriginal` of JPEG and TIFF photos. The Created time can be set on
   Windows only.
-- **Erase a printed date**: the program finds the dates printed on a picture
-  and marks each with a dashed frame. A cross on the frame keeps that place
-  untouched; you can also mark a place yourself. The marked places are filled
-  in from their surroundings.
+- **Erase a printed date**: you choose the place yourself. Press *Select area*
+  and drag a rectangle over the date; it gets a dashed frame, and the place is
+  filled in from its surroundings (only the digits are repainted, not the
+  whole rectangle). Several places per photo are possible, and a cross on a
+  frame keeps that place untouched on that photo. *Use the areas I select on
+  every photo* applies the places you select to all photos, at the same
+  relative position (the same share of the width and of the height). Nothing
+  is looked for automatically: a photo with no selected place is left as it is.
 - **Date stamp**: 13 formats, colour, font, size, seven positions, opacity,
   margin, shadow or outline.
 - **Picture watermark**: a PNG with transparency, with size, opacity, position
@@ -129,7 +133,7 @@ python main.py
 |---|---|
 | PyQt5, PyQt-Fluent-Widgets | The window, light and dark themes |
 | Pillow, piexif | Photos and their EXIF dates |
-| numpy, opencv-contrib-python-headless | Finding and erasing printed dates |
+| numpy, opencv-contrib-python-headless | Erasing printed dates |
 | openpyxl | Excel files |
 | python-docx | Word files |
 | rdocx | Drawing the pages of a Word document for the preview |
@@ -170,7 +174,7 @@ app/
   core/
     library.py             The list of photos shared by the tabs
     imaging.py             Resize, crop, dates, stamps, watermarks
-    stamp_eraser.py        Finding and erasing printed dates
+    stamp_eraser.py        Erasing printed dates in the places you select
     batch_processor.py     Saving processed photos
     sheet_view.py          Reading a sheet for the Excel preview
     sheet_layout.py        Where photos go on a sheet

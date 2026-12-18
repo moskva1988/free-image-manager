@@ -78,7 +78,7 @@ DEFAULTS = {
     "resize_w": 1920,
     "resize_h": 1080,
     "resize_keep_aspect": True,
-    # erase printed dates — None, or the settings of stamp_eraser.find_and_fill
+    # erase printed dates in the places marked by hand — None, or the settings of stamp_eraser.find_and_fill
     "erase": None,
     # stamp — "none" | "date" | "image"
     "watermark_mode": "none",
@@ -480,8 +480,8 @@ def apply_stamp(img, cfg, px_scale: float = 1.0, taken: datetime | None = None, 
 
 # ── Erasing printed dates ─────────────────────────────────────────────────────
 def erase_hits(path, cfg: dict, img: Image.Image | None = None) -> list:
-    """Areas to erase on this photo with their repaired patches (see
-    stamp_eraser). ``img`` is the upright full-size photo if already open."""
+    """Areas marked for this photo (and none else) with their repaired patches
+    (see stamp_eraser). ``img`` is the upright full-size photo if already open."""
     erase = cfg.get("erase")
     if not erase:
         return []
@@ -531,7 +531,7 @@ def match_place(hits, src_w: int, src_h: int, cfg: dict, scale: float = 1.0):
 def process_image(img: Image.Image, cfg: dict, taken: datetime | None = None,
                   hits=(), area=None, on_step=None, cancelled=None) -> Image.Image:
     """Full-quality result: erase → enlarge → crop → resize → stamp. The
-    dates are found and erased on the photo as it was taken, before it is enlarged.
+    marked areas are erased on the photo as it was taken, before it is enlarged.
     ``area``: where the AI model works (see enlarge); ``on_step``,
     ``cancelled``: its progress and a way to stop it."""
     src_w, src_h = img.size
@@ -556,7 +556,7 @@ def _labelled(img: Image.Image, text: str) -> Image.Image:
 
 
 def render_loupe(path, cfg: dict):
-    """The erased date up close: the photo before, above the photo after.
+    """The marked area up close: the photo before, above the photo after.
     None when nothing is erased on this photo."""
     full, info = open_image(path)
     hits = erase_hits(path, cfg, full)
