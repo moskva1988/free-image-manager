@@ -69,6 +69,8 @@ def main():
     if "--self-check" in sys.argv:
         sys.exit(self_check())
     claim_taskbar()
+    from app.core import taken_files
+    taken_files.remove_leftovers()
     app = QApplication(sys.argv)
     app.setWindowIcon(app_icon())
     _load_initial_theme()

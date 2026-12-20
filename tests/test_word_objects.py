@@ -211,6 +211,7 @@ def test_preview_knows_the_frame_of_every_block(form, photos):
 
 
 # ── On the page, with the mouse ───────────────────────────────────────────────
+import os                                                           # noqa: E402
 import time                                                         # noqa: E402
 
 from PyQt5.QtCore import QEvent, QPoint, QPointF, QSettings, Qt     # noqa: E402
@@ -234,8 +235,11 @@ class Page:
         self.tab._renderer.drawn.connect(lambda token, _result: setattr(self, "drawn", token))
         self.tab._renderer.failed.connect(lambda token, message: pytest.fail(message))
 
-    def settle(self, limit=30.0):
-        """Wait until the page shows the latest state."""
+    def settle(self, limit=None):
+        """Wait until the page shows the latest state. A build server is slower
+        than a desk: the first page of a run took over 30 s on one."""
+        if limit is None:
+            limit = 120.0 if os.environ.get("CI") else 30.0
         end = time.time() + limit
         QTest.qWait(250)                                            # the redraw is asked for after a moment
         while time.time() < end and self.drawn < self.tab._token:

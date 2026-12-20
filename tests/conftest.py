@@ -27,3 +27,20 @@ def flavour(request, monkeypatch):
     """A test that takes this runs once for each Excel flavour."""
     use_flavour(monkeypatch, request.param)
     return request.param
+
+
+@pytest.fixture(autouse=True)
+def close_windows_left_open():
+    """A test whose set-up failed leaves its main window open, with the threads
+    of the window still running; when Python then throws the window away the
+    whole run aborts ("QThread: Destroyed while thread is still running").
+    Closing such a window stops its threads, the way closing the program does."""
+    yield
+    from PyQt5.QtWidgets import QApplication
+    app = QApplication.instance()
+    if app is None:
+        return
+    from app.ui.main_window import MainWindow
+    for widget in app.topLevelWidgets():
+        if isinstance(widget, MainWindow) and widget.isVisible():
+            widget.close()

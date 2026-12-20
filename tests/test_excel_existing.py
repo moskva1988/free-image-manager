@@ -1,6 +1,7 @@
 """The pictures a sheet already has: shown, deleted, taken out as files."""
 
 import os
+import tempfile
 import time
 
 import openpyxl
@@ -130,6 +131,8 @@ def test_buttons_on_a_picture_delete_it_or_take_it_out(tab, book):
     QTest.qWait(60)
     files = tab.library.paths()
     assert tab._taken == {0} and len(files) == 1 and os.path.dirname(files[0]).endswith("book - photos")
+    assert not os.path.exists(os.path.join(os.path.dirname(str(book)), "book - photos"))   # nothing beside the book
+    assert os.path.realpath(files[0]).startswith(os.path.realpath(tempfile.gettempdir()))
     assert Image.open(files[0]).size == (640, 480)
 
     view.picture_removed.emit(2)                          # one more deleted, then saved without them

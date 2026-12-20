@@ -161,6 +161,7 @@ def test_pictures_are_taken_out_as_files(filled, tmp_path):
 
 # ── On the page ───────────────────────────────────────────────────────────────
 import os                                                           # noqa: E402
+import tempfile                                                     # noqa: E402
 
 from PyQt5.QtCore import QPoint, QSettings, Qt                      # noqa: E402
 
@@ -233,6 +234,8 @@ def test_a_picture_is_taken_out_to_the_list(page, filled):
     assert tab._taken == {3} and sorted(view._existing) == [0, 1, 2]
     files = tab.library.paths()
     assert len(files) == 1 and os.path.dirname(files[0]).endswith("report - photos")
+    assert not os.path.exists(os.path.join(os.path.dirname(filled), "report - photos"))   # nothing beside it
+    assert os.path.realpath(files[0]).startswith(os.path.realpath(tempfile.gettempdir()))
     assert Image.open(files[0]).size == (800, 800)
     assert tab.params()["placements"] == [] and tab.params()["after"] == []   # on the list, placed nowhere yet
 

@@ -21,6 +21,7 @@ from qfluentwidgets import (
     RadioButton, SpinBox, StrongBodyLabel, TransparentToolButton,
 )
 
+from app.core import taken_files
 from app.core import doc_convert, doc_render, imaging
 from app.core.doc_layout import BLOCK_COLS, CAPTIONS, plan_document
 from app.core.word_writer import (
@@ -933,10 +934,11 @@ class WordTab(QWidget):
         self._on_settings_changed()
 
     def _take_files(self, numbers) -> dict:
-        """Save those pictures as files beside the document: {number: file}."""
+        """Save those pictures as files (in the system's temporary folder, removed
+        when the program closes): {number: file}."""
         path = Path(self.le_file.text().strip())
         try:
-            return take_out_pictures(str(path), numbers, str(path.with_name(f"{path.stem} - photos")))
+            return take_out_pictures(str(path), numbers, taken_files.folder_for(path))
         except Exception as e:
             QMessageBox.warning(self, "Not taken out", f"The pictures could not be saved as files: {e}")
             return {}
@@ -950,8 +952,7 @@ class WordTab(QWidget):
         self._measure_again(files)
         self.library.add(list(files.values()))
         self._on_settings_changed()
-        self.lbl_status.setText(f"Saved to the folder “{Path(next(iter(files.values()))).parent.name}” "
-                                "and put on the list.")
+        self.lbl_status.setText("Taken out of the file and put on the list.")
 
     def _on_existing_edit(self, numbers):
         """Make pictures of the document photos of ours where they stand: a

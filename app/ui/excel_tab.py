@@ -24,6 +24,7 @@ from app.core import imaging
 from app.core.imaging import estimate_size
 from app.core.models import CROP_PRESETS
 from app.core.sheet_layout import plan_sheet
+from app.core import taken_files
 from app.core.sheet_view import load_snapshot, take_out_pictures
 from app.ui.grid_preview import GridPreview
 from app.ui.groups_panel import GroupsPanel
@@ -526,11 +527,12 @@ class ExcelTab(QWidget):
         self._show_gone()
 
     def _on_picture_taken(self, index: int):
-        """Save a picture of the sheet as a file beside the workbook and put it on the list."""
+        """Save a picture of the sheet as a file (in the system's temporary folder,
+        removed when the program closes) and put it on the list."""
         if self._snapshot_of is None:
             return
         path, sheet = self._snapshot_of
-        folder = Path(path).with_name(f"{Path(path).stem} - photos")
+        folder = Path(taken_files.folder_for(path))
         try:
             files = take_out_pictures(path, sheet, [index], str(folder))
         except Exception as e:
@@ -541,7 +543,7 @@ class ExcelTab(QWidget):
         self._taken.add(index)
         self.library.add(list(files.values()))
         self._show_gone()
-        self.lbl_status.setText(f"Saved to the folder “{folder.name}” and put on the list.")
+        self.lbl_status.setText("Taken out of the file and put on the list.")
 
     def _save_without_them(self):
         """Save the workbook with the deleted pictures gone and nothing put in."""

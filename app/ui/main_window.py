@@ -16,6 +16,7 @@ from qfluentwidgets import (
     TransparentToolButton, isDarkTheme, setTheme,
 )
 
+from app.core import taken_files
 from app.core.library import ImageLibrary
 from app.ui.app_icon import app_icon
 from app.core.models import APP_NAME, APP_VERSION, BUILD_NUMBER, LICENSE_PAGE, SETTINGS_ORG, SOURCE_PAGE, SUPPORT_KEY
@@ -172,4 +173,5 @@ class MainWindow(QMainWindow):
         self.excel_tab.shutdown()
         self.word_tab.shutdown()
         self.thumbs.stop()
+        taken_files.remove_all()            # pictures taken out of files: needed only while running
         super().closeEvent(event)
