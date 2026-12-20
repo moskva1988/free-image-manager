@@ -13,7 +13,7 @@ from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.styles import Font as XLFont, Alignment as XLAlignment, Border, Side, PatternFill
 
 from app.core import imaging
-from app.core.sheet_layout import plan_sheet
+from app.core.sheet_layout import plan_sheet, read_geometry
 
 
 # ── Worker thread ──────────────────────────────────────────────────────────────
@@ -33,24 +33,10 @@ class InsertWorker(QThread):
         except Exception as e:
             self.finished.emit(str(e))
 
-    @staticmethod
-    def _col_width_px(ws, col_idx):
-        letter = get_column_letter(col_idx)
-        w = ws.column_dimensions[letter].width
-        if w is None:
-            w = 8.43
-        return w * 7 + 5
-
-    @staticmethod
-    def _row_height_px(ws, row_idx):
-        h = ws.row_dimensions[row_idx].height
-        if h is None:
-            h = 15
-        return h * 4 / 3
-
-    def _plan_and_prepare(self, ws):
+    def _plan_and_prepare(self, ws, geometry):
         """Process every photo once and plan the sheet from the results.
-        Returns (plan, {path: JPEG buffer})."""
+        ``geometry``: the sheet's own column widths and row heights, read before
+        anything is changed. Returns (plan, {path: JPEG buffer})."""
         p = self.p
         total = sum(len(g["images"]) for g in p["groups"])
         buffers = {}
@@ -72,7 +58,7 @@ class InsertWorker(QThread):
             self.progress.emit(int(len(buffers) / total * 100))
             return img.size
 
-        plan = plan_sheet(p, image_size, lambda row: self._row_height_px(ws, row))
+        plan = plan_sheet(p, image_size, geometry.row_px)
         return plan, buffers
 
     def _do_insert(self):
@@ -107,7 +93,9 @@ class InsertWorker(QThread):
                 wb.save(save_path)
                 return
 
-        sheet_plan, buffers = self._plan_and_prepare(ws)
+        geometry = read_geometry(ws)
+        sheet_plan, buffers = self._plan_and_prepare(ws, geometry)
+        anchors = sheet_plan.anchors(geometry)
         col_letter = get_column_letter(sheet_plan.start_col)
 
         for text in sheet_plan.texts:
@@ -123,23 +111,24 @@ class InsertWorker(QThread):
                 cell.hyperlink = f"#'{sheet_name}'!{col_letter}{text.link_row}"
         for row, points in sheet_plan.row_heights_pt.items():
             ws.row_dimensions[row].height = points
-        for col, chars in sheet_plan.col_widths_chars.items():
-            ws.column_dimensions[get_column_letter(col)].width = chars
+        for col, width in sheet_plan.col_file_widths().items():
+            ws.column_dimensions[get_column_letter(col)].width = width
         if sheet_plan.hidden_rows:      # the contents list starts collapsed
             ws.row_dimensions.group(*sheet_plan.hidden_rows, hidden=True, outline_level=1)
 
-        for place in sheet_plan.images:
+        for place, anchor in zip(sheet_plan.images, anchors):
             xl_img = XLImage(buffers[place.path])
             xl_img.width = place.w
             xl_img.height = place.h
             if place.in_cell:
-                ws.add_image(xl_img, f"{get_column_letter(place.col)}{place.row}")
+                ws.add_image(xl_img, f"{get_column_letter(anchor.col)}{anchor.row}")
             else:
-                # The position is kept as an offset from the anchor cell, so the
-                # sheet's own column widths and row heights don't shift it.
+                # Anchored at the cell that holds the photo's corner, with the
+                # rest as an offset inside that cell (Excel keeps an offset
+                # inside its cell, so it must not run past it).
                 marker = AnchorMarker(
-                    col=place.col - 1, colOff=pixels_to_EMU(place.x_off),
-                    row=place.row - 1, rowOff=pixels_to_EMU(place.y_off),
+                    col=anchor.col - 1, colOff=pixels_to_EMU(anchor.x_off),
+                    row=anchor.row - 1, rowOff=pixels_to_EMU(anchor.y_off),
                 )
                 xl_img.anchor = OneCellAnchor(
                     _from=marker,

@@ -17,7 +17,7 @@ from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import column_index_from_string
 from PIL import Image
 
-from app.core.sheet_layout import DEFAULT_COL_PX, DEFAULT_ROW_PX, chars_to_px, points_to_px
+from app.core.sheet_layout import DEFAULT_COL_PX, DEFAULT_ROW_PX, read_geometry
 
 EMU_PER_PX = 9525
 MAX_ROWS, MAX_COLS = 1500, 80        # beyond this a sheet is not a photo report
@@ -66,7 +66,6 @@ class SheetSnapshot:
     default_row_px: float = DEFAULT_ROW_PX
     col_px_custom: dict[int, float] = field(default_factory=dict)   # hidden = 0
     row_px_custom: dict[int, float] = field(default_factory=dict)
-    row_px_set: dict[int, float] = field(default_factory=dict)      # as set, even if hidden
     cells: list[CellView] = field(default_factory=list)
     merges: list[tuple] = field(default_factory=list)   # (min_row, min_col, max_row, max_col)
     pictures: list[PictureView] = field(default_factory=list)
@@ -79,10 +78,6 @@ class SheetSnapshot:
 
     def row_px(self, row: int) -> float:
         return self.row_px_custom.get(row, self.default_row_px)
-
-    def row_px_as_set(self, row: int) -> float:
-        """Row height the way the writer reads it (a hidden row keeps its height)."""
-        return self.row_px_set.get(row, self.default_row_px)
 
 
 # ── Colours ───────────────────────────────────────────────────────────────────
@@ -219,27 +214,9 @@ def load_snapshot(path, sheet_name: str) -> SheetSnapshot:
         theme = _theme_colours(workbook)
         snap = SheetSnapshot(name=sheet_name)
 
-        fmt = ws.sheet_format
-        if fmt is not None and fmt.defaultRowHeight:
-            snap.default_row_px = points_to_px(fmt.defaultRowHeight)
-        if fmt is not None and fmt.defaultColWidth:
-            snap.default_col_px = chars_to_px(fmt.defaultColWidth)
-
-        for letter, dim in ws.column_dimensions.items():
-            first = dim.min or column_index_from_string(letter)
-            last = dim.max or first
-            for col in range(first, min(last, MAX_COLS) + 1):
-                if dim.hidden:
-                    snap.col_px_custom[col] = 0.0
-                elif dim.width is not None and dim.customWidth:
-                    snap.col_px_custom[col] = chars_to_px(dim.width)
-        for row, dim in ws.row_dimensions.items():
-            if dim.height is not None:
-                snap.row_px_set[row] = points_to_px(dim.height)
-            if dim.hidden:
-                snap.row_px_custom[row] = 0.0
-            elif dim.height is not None:
-                snap.row_px_custom[row] = points_to_px(dim.height)
+        geo = read_geometry(ws)             # the same reading the writer uses
+        snap.default_col_px, snap.default_row_px = geo.default_col_px, geo.default_row_px
+        snap.col_px_custom, snap.row_px_custom = geo.col_px_custom, geo.row_px_custom
 
         snap.max_row, snap.max_col = ws.max_row or 1, ws.max_column or 1
         snap.truncated = snap.max_row > MAX_ROWS or snap.max_col > MAX_COLS

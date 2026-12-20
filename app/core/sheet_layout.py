@@ -15,18 +15,41 @@ from openpyxl.utils import column_index_from_string, get_column_letter
 
 from app.core.models import CM_TO_PX_96
 
-DEFAULT_COL_PX = 8.43 * 7 + 5        # Excel's default column width
-DEFAULT_ROW_PX = 15 * 4 / 3          # ... and default row height (15 pt)
+# Excel measures a column in "characters" of the workbook's default font: the
+# width of its widest digit (MDW, in px) is the unit. 7 px is Calibri 11 at
+# 96 dpi. This constant is the only place that assumes it: every width read
+# from a file and every width we write goes through the two functions below.
+MDW = 7
+CELL_PADDING_PX = 5                   # Excel adds 5 px of padding (2 * ceil(MDW / 4) + 1)
+DEFAULT_BASE_COL_CHARS = 8            # sheetFormatPr baseColWidth when the file doesn't say
+
+DEFAULT_COL_PX = 64.0                 # a column with no width at all: 8 characters, 64 px
+DEFAULT_ROW_PX = 15 * 4 / 3           # default row height (15 pt) = 20 px
 HEADER_ROW_PT = 22
 POINTS_PER_CM = 28.35
 
 
-def chars_to_px(chars: float) -> float:
-    return chars * 7 + 5
+def file_width_to_px(width: float) -> float:
+    """Pixels Excel shows for the ``width`` attribute of a column (ECMA-376
+    18.3.1.13). That number is not "characters": it already includes the padding."""
+    return float(math.trunc(((256 * width + math.trunc(128 / MDW)) / 256) * MDW))
 
 
-def px_to_chars(px: float) -> float:
-    return max(0.0, (px - 5) / 7)
+def px_to_file_width(px: float) -> float:
+    """The ``width`` to write into a file so that Excel shows a column ``px`` wide:
+    the characters Excel's own column-width box would show, stored the way
+    Excel stores them (padding included, in 1/256 of a character)."""
+    chars = max(0.0, math.trunc((px - CELL_PADDING_PX) / MDW * 100 + 0.5) / 100)
+    return math.trunc((chars * MDW + CELL_PADDING_PX) / MDW * 256) / 256
+
+
+def default_col_px(base_chars: float | None = None, default_width: float | None = None) -> float:
+    """Width of the columns the sheet gives no width: ``defaultColWidth`` when the
+    file has it, else the base width plus padding, up to a multiple of 8 px."""
+    if default_width:
+        return file_width_to_px(default_width)
+    base = DEFAULT_BASE_COL_CHARS if base_chars is None else base_chars
+    return float(math.ceil((base * MDW + CELL_PADDING_PX) / 8) * 8)
 
 
 def points_to_px(points: float) -> float:
@@ -83,12 +106,76 @@ class Axis:
 
 
 @dataclass
+class SheetGeometry:
+    """Sizes of a worksheet's own columns and rows, in px (hidden = 0). One
+    reader (``read_geometry``) serves the writer and the preview."""
+    default_col_px: float = DEFAULT_COL_PX
+    default_row_px: float = DEFAULT_ROW_PX
+    col_px_custom: dict[int, float] = field(default_factory=dict)
+    row_px_custom: dict[int, float] = field(default_factory=dict)
+
+    def col_px(self, col: int) -> float:
+        return self.col_px_custom.get(col, self.default_col_px)
+
+    def row_px(self, row: int) -> float:
+        return self.row_px_custom.get(row, self.default_row_px)
+
+
+MAX_SHEET_COLS = 16384
+
+
+def read_geometry(ws) -> SheetGeometry:
+    """Column widths and row heights of an openpyxl worksheet, as Excel shows them."""
+    geo = SheetGeometry()
+    fmt = ws.sheet_format
+    if fmt is not None:
+        geo.default_col_px = default_col_px(fmt.baseColWidth, fmt.defaultColWidth)
+        if fmt.defaultRowHeight:
+            geo.default_row_px = points_to_px(fmt.defaultRowHeight)
+    for letter, dim in ws.column_dimensions.items():
+        first = dim.min or column_index_from_string(letter)
+        last = dim.max or first
+        for col in range(first, min(last, MAX_SHEET_COLS) + 1):
+            if dim.hidden:
+                geo.col_px_custom[col] = 0.0
+            elif dim.width is not None:
+                geo.col_px_custom[col] = file_width_to_px(dim.width)
+    for row, dim in ws.row_dimensions.items():
+        if dim.hidden:
+            geo.row_px_custom[row] = 0.0
+        elif dim.height is not None:
+            geo.row_px_custom[row] = points_to_px(dim.height)
+    return geo
+
+
+@dataclass
+class Anchor:
+    """Where a picture is fixed in the file: the cell holding its top-left
+    corner and the distance from that cell's corner (0 <= off < cell size)."""
+    col: int
+    row: int
+    x_off: float
+    y_off: float
+
+
+def cell_at(axis: "Axis", position: float) -> tuple[int, float]:
+    """(index, offset) of the cell of ``axis`` that holds ``position``, with
+    0 <= offset < size of that cell. An offset within a hair of the cell's
+    far edge belongs to the next cell: an EMU is all the file can tell apart."""
+    index = axis.index_at(max(0.0, position))
+    offset = max(0.0, position - axis.offset(index))
+    while offset >= axis.size(index) - 1e-4:
+        index, offset = index + 1, 0.0
+    return index, offset
+
+
+@dataclass
 class Placement:
     path: str
     index: int              # 1-based order of the photo on the sheet
-    col: int                # anchor cell
+    col: int                # cell the photo's position is measured from
     row: int
-    x_off: float            # px from the anchor cell's top-left corner
+    x_off: float            # px from that cell's corner (over cells: may run past the cell)
     y_off: float
     w: float                # shown size, px
     h: float
@@ -111,15 +198,19 @@ class SheetPlan:
     images: list[Placement] = field(default_factory=list)
     texts: list[TextCell] = field(default_factory=list)
     row_heights_pt: dict[int, float] = field(default_factory=dict)
-    col_widths_chars: dict[int, float] = field(default_factory=dict)
+    col_widths_px: dict[int, float] = field(default_factory=dict)   # columns the plan sizes
     hidden_rows: tuple[int, int] | None = None      # collapsed contents rows (first, last)
     toc_entries: list[tuple[str, str]] = field(default_factory=list)   # (title, header cell)
     end_row: int = 1                                 # first free row after the layout
 
     # ── Geometry for drawing ──────────────────────────────────────────────
+    def col_file_widths(self) -> dict[int, float]:
+        """The ``width`` to write for each column the plan sizes."""
+        return {col: px_to_file_width(px) for col, px in self.col_widths_px.items()}
+
     def col_px(self, col: int) -> float:
-        chars = self.col_widths_chars.get(col)
-        return chars_to_px(chars) if chars is not None else DEFAULT_COL_PX
+        px = self.col_widths_px.get(col)
+        return file_width_to_px(px_to_file_width(px)) if px is not None else DEFAULT_COL_PX
 
     def row_px(self, row: int) -> float:
         if self.hidden_rows and self.hidden_rows[0] <= row <= self.hidden_rows[1]:
@@ -140,15 +231,31 @@ class SheetPlan:
 
     def axes(self, snapshot=None) -> tuple[Axis, Axis]:
         """(columns, rows) of the whole sheet with this plan applied: what the
-        sheet already has (``snapshot``), then the sizes the plan sets."""
+        sheet already has (``snapshot``, a SheetGeometry or a SheetSnapshot),
+        then the sizes the plan sets."""
         cols = dict(snapshot.col_px_custom) if snapshot is not None else {}
         rows = dict(snapshot.row_px_custom) if snapshot is not None else {}
-        cols.update({c: chars_to_px(chars) for c, chars in self.col_widths_chars.items()})
+        cols.update({c: file_width_to_px(w) for c, w in self.col_file_widths().items()})
         rows.update({r: points_to_px(points) for r, points in self.row_heights_pt.items()})
         if self.hidden_rows:
             rows.update({r: 0.0 for r in range(self.hidden_rows[0], self.hidden_rows[1] + 1)})
         return (Axis(snapshot.default_col_px if snapshot is not None else DEFAULT_COL_PX, cols),
                 Axis(snapshot.default_row_px if snapshot is not None else DEFAULT_ROW_PX, rows))
+
+    def anchors(self, snapshot=None) -> list[Anchor]:
+        """The anchor of every photo, in the order of ``images``. The one place
+        that turns the planned position into a cell and an offset inside it; the
+        file is written from it and the preview is drawn from it."""
+        cols, rows = self.axes(snapshot)
+        out = []
+        for p in self.images:
+            if p.in_cell:
+                out.append(Anchor(p.col, p.row, 0.0, 0.0))
+                continue
+            col, x_off = cell_at(cols, cols.offset(p.col) + p.x_off)
+            row, y_off = cell_at(rows, rows.offset(p.row) + p.y_off)
+            out.append(Anchor(col, row, x_off, y_off))
+        return out
 
     def extent(self) -> tuple[float, float]:
         """Size of the laid-out area, px from the start cell's corner."""
@@ -226,8 +333,7 @@ def plan_sheet(p: dict, image_size, row_height_px=None) -> SheetPlan:
             for i, (path, w_cm, h_cm) in enumerate(sizes):
                 col, row = start_col + i % cols, current_row + i // cols
                 # A cell must hold the largest photo of its column / row.
-                plan.col_widths_chars[col] = max(plan.col_widths_chars.get(col, 0),
-                                                 px_to_chars(w_cm * CM_TO_PX_96))
+                plan.col_widths_px[col] = max(plan.col_widths_px.get(col, 0), w_cm * CM_TO_PX_96)
                 plan.row_heights_pt[row] = max(plan.row_heights_pt.get(row, 0), h_cm * POINTS_PER_CM)
                 index += 1
                 plan.images.append(Placement(path, index, col, row, 0.0, 0.0,
