@@ -1,6 +1,8 @@
 """A placed photo as a thing of its own: its size in a cell, in line with the
 text or in front of it, and the settings of a block of photos under a line."""
 
+import threading
+
 import pytest
 from docx import Document
 from docx.enum.table import WD_ROW_HEIGHT_RULE
@@ -10,6 +12,7 @@ from PIL import Image
 
 from app.core import doc_render
 from app.core.word_writer import build_document, document_bytes
+from app.ui import word_tab
 from app.ui.word_tab import build_and_draw
 
 needs_engine = pytest.mark.skipif(not doc_render.available(), reason="rdocx is not installed")
@@ -729,3 +732,37 @@ def test_a_cell_with_no_room_is_said_so_on_the_bar(page, photos):
     bar.button("size", "width").click()
     page.settle()
     assert height() > before + 10 and bar.lbl_note.isHidden()
+
+
+def test_a_failed_request_for_a_drawing_does_not_orphan_the_one_on_its_way(page, monkeypatch):
+    """The token moves on only with a request that was made: otherwise the drawing
+    already on its way looks stale, no other ever comes, and the page waits for good."""
+    tab, view = page.tab, page.view
+    gate, started = threading.Event(), threading.Event()
+    real = word_tab.build_and_draw
+
+    def held(params):
+        started.set()
+        gate.wait(20)
+        return real(params)
+
+    monkeypatch.setattr(word_tab, "build_and_draw", held)
+    tab._renderer._last = None                                      # the worker is idle: nothing to take from before
+    tab._on_settings_changed()                                      # a drawing is asked for, and held up
+    deadline = time.time() + 10
+    while not started.is_set() and time.time() < deadline:
+        QTest.qWait(20)
+    assert started.is_set() and view._busy
+    asked = tab._token
+
+    def broken():
+        raise RuntimeError("the size of the view is not known")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(view, "visible_pages", broken)
+        with pytest.raises(RuntimeError):
+            tab._request_draw()                                     # asked again, and it fails on the way
+    assert tab._token == asked
+    gate.set()
+    page.settle()
+    assert tab._token == asked and not view._busy
