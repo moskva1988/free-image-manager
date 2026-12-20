@@ -362,6 +362,19 @@ class WordTab(QWidget):
         self.btn_restore.clicked.connect(self._restore_deleted)
         self.btn_restore.hide()
         head.insertWidget(2, self.btn_restore)
+        self.btn_select_all = PushButton(FluentIcon.ACCEPT, "Select all pictures in file")
+        self.btn_select_all.setToolTip("Select every picture the document already has")
+        self.btn_select_all.clicked.connect(self._toggle_select_all)
+        self.btn_take_all = PushButton(FluentIcon.UP, "Take out all")
+        self.btn_take_all.setToolTip("Save all the selected pictures as files, put them on the list\n"
+                                     "and take them off the page")
+        self.btn_take_all.clicked.connect(lambda: self.page_preview.ask_all("take"))
+        self.btn_delete_all = PushButton(FluentIcon.DELETE, "Delete all")
+        self.btn_delete_all.setToolTip("Take all the selected pictures out of the document")
+        self.btn_delete_all.clicked.connect(lambda: self.page_preview.ask_all("delete"))
+        for i, b in enumerate((self.btn_select_all, self.btn_take_all, self.btn_delete_all)):
+            b.hide()
+            head.insertWidget(3 + i, b)
 
         self.page_preview = PagePreview(self.thumbs)
         self.page_preview.setToolTip(
@@ -386,6 +399,7 @@ class WordTab(QWidget):
         self.page_preview.existing_removed.connect(self._on_existing_removed)
         self.page_preview.existing_taken.connect(self._on_existing_taken)
         self.page_preview.existing_edit.connect(self._on_existing_edit)
+        self.page_preview.existing_state.connect(self._sync_select_all)
         self.page_preview.scale_changed.connect(self._draw_timer.start)
         self.btn_zoom_out.clicked.connect(lambda: self.page_preview.step_zoom(-1))
         self.btn_zoom_in.clicked.connect(lambda: self.page_preview.step_zoom(1))
@@ -922,6 +936,18 @@ class WordTab(QWidget):
             if cell is not None and tuple(cell) not in self._placements:
                 for known in (self._cell_w, self._cell_h, self._cell_used):
                     known.pop(tuple(cell), None)
+
+    def _toggle_select_all(self):
+        self.page_preview.choose_all_existing(not self.page_preview.all_chosen())
+
+    def _sync_select_all(self):
+        """«Select all pictures in file» is there while the document has pictures of its own;
+        «Take out all» and «Delete all» while they are all selected."""
+        has = self.page_preview.existing_count() > 0
+        chosen = has and self.page_preview.all_chosen()
+        self.btn_select_all.setVisible(has)
+        self.btn_take_all.setVisible(chosen)
+        self.btn_delete_all.setVisible(chosen)
 
     def _on_existing_removed(self, numbers):
         self._deleted.update(numbers)

@@ -152,3 +152,90 @@ def test_inserting_photos_also_carries_out_the_deletions(tab, book, tmp_path):
     wait_saved(tab)
     left = pictures_of(book)
     assert len(left) == 2 and (6, 2) in left             # the one that stayed, and the new photo
+
+
+# ── Select all pictures in the file ───────────────────────────────────────────
+def test_save_without_them_is_the_accent_button_while_shown(tab, book):
+    from qfluentwidgets import PrimaryPushButton
+    assert isinstance(tab.btn_apply, PrimaryPushButton) and tab.btn_apply.text() == "Save without them"
+    assert type(tab.btn_apply) is type(tab.btn_insert) and tab.btn_apply.isHidden()
+    tab.grid_preview.picture_removed.emit(1)
+    QTest.qWait(60)
+    assert not tab.btn_apply.isHidden()
+    tab.btn_apply.click()
+    wait_saved(tab)
+    assert pictures_of(book) == [(1, 2), (1, 19)] and tab.btn_apply.isHidden()
+
+
+def test_select_all_pictures_then_take_out_all(tab, book):
+    view = tab.grid_preview
+    assert not tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+    assert tab.btn_select_all.text() == "Select all pictures in file"
+    tab.btn_select_all.click()
+    assert view.all_chosen() and view.remaining() == [0, 1, 2]
+    assert not tab.btn_take_all.isHidden() and not tab.btn_delete_all.isHidden()
+    assert (tab.btn_take_all.text(), tab.btn_delete_all.text()) == ("Take out all", "Delete all")
+    tab.btn_select_all.click()                            # again: dropped
+    assert not view.all_chosen() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+
+    tab.btn_select_all.click()
+    tab.btn_take_all.click()
+    QTest.qWait(60)
+    files = tab.library.paths()
+    assert tab._taken == {0, 1, 2} and len(files) == 3 and view._picture_rects == []
+    assert not os.path.exists(os.path.join(os.path.dirname(str(book)), "book - photos"))
+    assert tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+    assert not tab.btn_apply.isHidden() and pictures_of(book) == [(1, 2), (6, 2), (1, 19)]
+    tab.btn_apply.click()
+    wait_saved(tab)
+    assert pictures_of(book) == []
+
+
+def test_select_all_pictures_then_delete_all_and_put_back(tab, book):
+    view = tab.grid_preview
+    tab.btn_select_all.click()
+    tab.btn_delete_all.click()
+    QTest.qWait(60)
+    assert tab._deleted == {0, 1, 2} and view._picture_rects == [] and tab.library.paths() == []
+    assert tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden() and tab.btn_select_all.isHidden()
+    assert "3 deleted" in tab.btn_restore.text()
+    tab.btn_restore.click()
+    QTest.qWait(60)
+    assert tab._deleted == set() and len(view._picture_rects) == 3 and not tab.btn_select_all.isHidden()
+
+
+def test_selection_of_all_is_dropped_by_escape_and_by_a_click(tab):
+    view = tab.grid_preview
+    tab.btn_select_all.click()
+    QTest.keyClick(view, Qt.Key_Escape)
+    assert not view.all_chosen() and tab.btn_take_all.isHidden()
+    tab.btn_select_all.click()
+    QTest.mouseClick(view.viewport(), Qt.LeftButton, Qt.NoModifier, QPoint(5, 5))
+    assert not view.all_chosen() and tab.btn_delete_all.isHidden()
+
+
+def test_no_select_all_without_pictures(qt_application, monkeypatch, tmp_path):
+    monkeypatch.setattr(mw, "SETTINGS_ORG", ORG)
+    monkeypatch.delenv("IMAGE_MANAGER_SHOW_OFFER", raising=False)
+    QSettings(ORG, ORG).clear()
+    wb = openpyxl.Workbook()
+    wb.active.title = "Deck"
+    wb.active["A1"] = "no pictures"
+    path = str(tmp_path / "plain.xlsx")
+    wb.save(path)
+    win = mw.MainWindow()
+    win.setAttribute(Qt.WA_DontShowOnScreen, True)
+    win.show()
+    win.tab_stack.setCurrentIndex(1)
+    excel = win.excel_tab
+    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (path, "")))
+    excel.rb_open.setChecked(True)
+    excel.cb_new_sheet.setChecked(False)
+    excel._browse_file()
+    end = time.time() + 15
+    while time.time() < end and excel._snapshot_state != "shown":
+        QTest.qWait(30)
+    assert excel._snapshot_state == "shown"
+    assert excel.btn_select_all.isHidden() and excel.btn_take_all.isHidden() and excel.btn_delete_all.isHidden()
+    win.close()
+    QSettings(ORG, ORG).clear()

@@ -213,7 +213,20 @@ class ExcelTab(QWidget):
         self.btn_restore.clicked.connect(self._restore_deleted)
         self.btn_restore.hide()
         head.addWidget(self.btn_restore)
-        self.btn_apply = PushButton(FluentIcon.SAVE, "Save without them")
+        self.btn_select_all = PushButton(FluentIcon.ACCEPT, "Select all pictures in file")
+        self.btn_select_all.setToolTip("Select every picture the sheet already has")
+        self.btn_select_all.clicked.connect(self._toggle_select_all)
+        self.btn_take_all = PushButton(FluentIcon.UP, "Take out all")
+        self.btn_take_all.setToolTip("Save all the selected pictures as files, put them on the list\n"
+                                     "and take them off the sheet")
+        self.btn_take_all.clicked.connect(self._take_all)
+        self.btn_delete_all = PushButton(FluentIcon.DELETE, "Delete all")
+        self.btn_delete_all.setToolTip("Delete all the selected pictures from the sheet")
+        self.btn_delete_all.clicked.connect(self._delete_all)
+        for b in (self.btn_select_all, self.btn_take_all, self.btn_delete_all):
+            b.hide()
+            head.addWidget(b)
+        self.btn_apply = PrimaryPushButton(FluentIcon.SAVE, "Save without them")
         self.btn_apply.setToolTip("Save the workbook without the pictures you deleted or took out;\n"
                                   "no photos are inserted")
         self.btn_apply.clicked.connect(self._save_without_them)
@@ -232,6 +245,7 @@ class ExcelTab(QWidget):
             "delete it or take it out to the list.")
         self.grid_preview.picture_removed.connect(self._on_picture_removed)
         self.grid_preview.picture_taken.connect(self._on_picture_taken)
+        self.grid_preview.pictures_state.connect(self._sync_select_all)
         self.grid_preview.start_cell_dragged.connect(self._on_start_cell_dragged)
         self.grid_preview.photos_swapped.connect(self.library.swap)
         self.btn_zoom_out.clicked.connect(lambda: self.grid_preview.step_zoom(-1))
@@ -526,22 +540,46 @@ class ExcelTab(QWidget):
         self._deleted.clear()
         self._show_gone()
 
+    def _toggle_select_all(self):
+        self.grid_preview.choose_all(not self.grid_preview.all_chosen())
+
+    def _sync_select_all(self):
+        """«Select all pictures in file» is there while the sheet has pictures of its own;
+        «Take out all» and «Delete all» while they are all selected."""
+        has = bool(self.grid_preview.remaining())
+        chosen = has and self.grid_preview.all_chosen()
+        self.btn_select_all.setVisible(has)
+        self.btn_take_all.setVisible(chosen)
+        self.btn_delete_all.setVisible(chosen)
+
+    def _delete_all(self):
+        self._deleted.update(self.grid_preview.remaining())
+        self.grid_preview.choose_all(False)
+        self._show_gone()
+
+    def _take_all(self):
+        self._take_pictures(self.grid_preview.remaining())
+
     def _on_picture_taken(self, index: int):
-        """Save a picture of the sheet as a file (in the system's temporary folder,
-        removed when the program closes) and put it on the list."""
+        self._take_pictures([index])
+
+    def _take_pictures(self, indexes):
+        """Save pictures of the sheet as files (in the system's temporary folder,
+        removed when the program closes) and put them on the list."""
         if self._snapshot_of is None:
             return
         path, sheet = self._snapshot_of
         folder = Path(taken_files.folder_for(path))
         try:
-            files = take_out_pictures(path, sheet, [index], str(folder))
+            files = take_out_pictures(path, sheet, list(indexes), str(folder))
         except Exception as e:
             QMessageBox.warning(self, "Not taken out", f"The picture could not be saved as a file: {e}")
             return
         if not files:
             return
-        self._taken.add(index)
+        self._taken.update(files)
         self.library.add(list(files.values()))
+        self.grid_preview.choose_all(False)
         self._show_gone()
         self.lbl_status.setText("Taken out of the file and put on the list.")
 

@@ -35,6 +35,7 @@ class GridPreview(QAbstractScrollArea):
     photos_swapped = pyqtSignal(str, str)
     picture_removed = pyqtSignal(int)               # a picture the sheet had (PictureView.index): delete it
     picture_taken = pyqtSignal(int)                 # ... save it as a file and put it on the list
+    pictures_state = pyqtSignal()                   # the pictures still on the sheet, or "all selected", changed
 
     def __init__(self, thumbs, parent=None):
         super().__init__(parent)
@@ -57,8 +58,10 @@ class GridPreview(QAbstractScrollArea):
         self._picture_rects: list[tuple] = []   # (PictureView, QRectF on screen) of what the sheet had
         self._gone: set[int] = set()            # of those, the ones taken off the sheet
         self._hover_picture = None              # the one under the pointer: it shows its buttons
+        self._all_chosen = False                # "Select all pictures in file"
         self._drag = None
         self.setFrameShape(QFrame.NoFrame)
+        self.setFocusPolicy(Qt.StrongFocus)
         self.setMinimumHeight(140)
         self.viewport().setMouseTracking(True)
         self.horizontalScrollBar().setSingleStep(24)
@@ -83,12 +86,33 @@ class GridPreview(QAbstractScrollArea):
                 self._pictures.append((pic, pm))
         self._origin = None             # show the start cell on the new sheet
         self._gone, self._hover_picture = set(), None
+        self._all_chosen = False
+        self.pictures_state.emit()
 
     def set_gone(self, numbers):
         """Pictures of the sheet that are deleted or taken out: no longer shown."""
         self._gone = set(numbers)
         self._hover_picture = None
+        if self._all_chosen and not self.remaining():
+            self._all_chosen = False
+        self.pictures_state.emit()
         self.viewport().update()
+
+    # ── All the pictures the sheet had ────────────────────────────────────
+    def remaining(self) -> list[int]:
+        """Numbers of the sheet's own pictures that are still there."""
+        return sorted(pic.index for pic, _pm in self._pictures if pic.index not in self._gone)
+
+    def all_chosen(self) -> bool:
+        return self._all_chosen
+
+    def choose_all(self, on: bool = True):
+        """Select (or drop the selection of) every picture the sheet still has."""
+        on = on and bool(self.remaining())
+        if on != self._all_chosen:
+            self._all_chosen = on
+            self.pictures_state.emit()
+            self.viewport().update()
 
     # ── The pictures the sheet had before ─────────────────────────────────
     def _picture_at(self, pos):
@@ -266,8 +290,19 @@ class GridPreview(QAbstractScrollArea):
                 return place
         return None
 
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape and self._all_chosen:
+            self.choose_all(False)
+        else:
+            super().keyPressEvent(event)
+
     def mousePressEvent(self, event):
+        self.setFocus(Qt.MouseFocusReason)
         shown = self._hovered() if event.button() == Qt.LeftButton else None
+        if event.button() == Qt.LeftButton and self._all_chosen:
+            self._all_chosen = False        # a click anywhere chooses something else
+            self.pictures_state.emit()
+            self.viewport().update()
         if shown is not None:
             cross, take = self._picture_buttons(shown[1])
             if cross.contains(QPointF(event.pos())):
@@ -445,6 +480,10 @@ class GridPreview(QAbstractScrollArea):
                 p.setPen(QPen(divider_col, 1))
                 p.setBrush(Qt.NoBrush)
                 p.drawRect(rect)
+                if self._all_chosen:                # "Select all pictures in file"
+                    p.fillRect(rect, QColor(accent.red(), accent.green(), accent.blue(), 55))
+                    p.setPen(QPen(accent, 3))
+                    p.drawRect(rect)
 
         # ── the new photos ──
         self._photo_rects = []
