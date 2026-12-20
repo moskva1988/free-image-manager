@@ -18,7 +18,7 @@ from openpyxl.utils import get_column_letter
 from qfluentwidgets import SmoothScrollDelegate, themeColor
 
 from app.core.imaging import crop_box
-from app.core.sheet_layout import Axis, DEFAULT_COL_PX, DEFAULT_ROW_PX, SheetPlan
+from app.core.sheet_layout import Axis, SheetPlan, default_col_px, default_row_px
 from app.core.thumbs import pil_to_qimage
 from app.ui.zoom_input import ZoomSteps
 
@@ -47,8 +47,8 @@ class GridPreview(QAbstractScrollArea):
         self._steps = ZoomSteps()
         self._origin = None             # start cell the scroll position belongs to
         self._keep_scroll = False
-        self._cols = Axis(DEFAULT_COL_PX)
-        self._rows = Axis(DEFAULT_ROW_PX)
+        self._cols = Axis(default_col_px())
+        self._rows = Axis(default_row_px())
         self._cells_by_row: dict[int, list] = {}
         self._merge_at: dict[tuple, tuple] = {}
         self._occupied: set[tuple] = set()
@@ -128,7 +128,7 @@ class GridPreview(QAbstractScrollArea):
             self._cols = Axis(self._snapshot.default_col_px, self._snapshot.col_px_custom)
             self._rows = Axis(self._snapshot.default_row_px, self._snapshot.row_px_custom)
         else:
-            self._cols, self._rows = Axis(DEFAULT_COL_PX), Axis(DEFAULT_ROW_PX)
+            self._cols, self._rows = Axis(default_col_px()), Axis(default_row_px())
         if plan is None:
             self._anchors = {}
         origin = (plan.start_col, plan.start_row) if plan else None

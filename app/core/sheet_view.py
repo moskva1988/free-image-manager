@@ -17,7 +17,7 @@ from openpyxl.styles.colors import COLOR_INDEX
 from openpyxl.utils import column_index_from_string
 from PIL import Image
 
-from app.core.sheet_layout import DEFAULT_COL_PX, DEFAULT_ROW_PX, read_geometry
+from app.core.sheet_layout import SheetGeometry, excel_flavour, read_geometry
 
 EMU_PER_PX = 9525
 MAX_ROWS, MAX_COLS = 1500, 80        # beyond this a sheet is not a photo report
@@ -62,8 +62,8 @@ class PictureView:
 @dataclass
 class SheetSnapshot:
     name: str
-    default_col_px: float = DEFAULT_COL_PX
-    default_row_px: float = DEFAULT_ROW_PX
+    default_col_px: float | None = None     # None: the flavour's own default
+    default_row_px: float | None = None
     col_px_custom: dict[int, float] = field(default_factory=dict)   # hidden = 0
     row_px_custom: dict[int, float] = field(default_factory=dict)
     cells: list[CellView] = field(default_factory=list)
@@ -72,6 +72,14 @@ class SheetSnapshot:
     max_row: int = 1
     max_col: int = 1
     truncated: bool = False
+    flavour: str = field(default_factory=excel_flavour)    # the Excel the sizes are those of
+
+    def __post_init__(self):
+        defaults = SheetGeometry(flavour=self.flavour)
+        if self.default_col_px is None:
+            self.default_col_px = defaults.default_col_px
+        if self.default_row_px is None:
+            self.default_row_px = defaults.default_row_px
 
     def col_px(self, col: int) -> float:
         return self.col_px_custom.get(col, self.default_col_px)
@@ -205,16 +213,15 @@ def _picture(img) -> PictureView | None:
     return PictureView(col, row, x_off, y_off, w, h, to, small)
 
 
-def load_snapshot(path, sheet_name: str) -> SheetSnapshot:
+def load_snapshot(path, sheet_name: str, flavour: str | None = None) -> SheetSnapshot:
     """Read one sheet of a workbook. Raises if the file can't be opened or the
     sheet does not exist."""
     workbook = openpyxl.load_workbook(path, data_only=True)
     try:
         ws = workbook[sheet_name]
         theme = _theme_colours(workbook)
-        snap = SheetSnapshot(name=sheet_name)
-
-        geo = read_geometry(ws)             # the same reading the writer uses
+        geo = read_geometry(ws, flavour)             # the same reading the writer uses
+        snap = SheetSnapshot(name=sheet_name, flavour=geo.flavour)
         snap.default_col_px, snap.default_row_px = geo.default_col_px, geo.default_row_px
         snap.col_px_custom, snap.row_px_custom = geo.col_px_custom, geo.row_px_custom
 

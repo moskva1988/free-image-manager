@@ -7,6 +7,7 @@ from app.core.excel_writer import InsertWorker
 from app.core.sheet_layout import plan_sheet
 from excel_cases import CASES, dump_sheet, make_photos, params_for
 
+# {flavour: {case: layout}}: pinned to named flavours, so it does not depend on the machine
 GOLDEN = json.loads((Path(__file__).parent / "golden_excel_layout.json").read_text())
 
 
@@ -30,14 +31,14 @@ def inserted_size(params):
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
-def test_workbook_layout_is_unchanged(name, photos, tmp_path, qt_app):
+def test_workbook_layout_is_unchanged(name, flavour, photos, tmp_path, qt_app):
     out = tmp_path / f"{name}.xlsx"
     InsertWorker(params_for(name, photos, out))._do_insert()
-    assert json.loads(json.dumps(dump_sheet(out))) == GOLDEN[name]
+    assert json.loads(json.dumps(dump_sheet(out))) == GOLDEN[flavour][name]
 
 
 @pytest.mark.parametrize("name", sorted(CASES))
-def test_preview_plan_matches_the_written_file(name, photos, tmp_path, qt_app):
+def test_preview_plan_matches_the_written_file(name, flavour, photos, tmp_path, qt_app):
     """The plan drawn on screen (no decoding) puts photos where the file has them."""
     params = params_for(name, photos, tmp_path / f"{name}.xlsx")
     InsertWorker(params)._do_insert()

@@ -13,7 +13,7 @@ from openpyxl.utils.units import pixels_to_EMU
 from openpyxl.styles import Font as XLFont, Alignment as XLAlignment, Border, Side, PatternFill
 
 from app.core import imaging
-from app.core.sheet_layout import plan_sheet, read_geometry
+from app.core.sheet_layout import emu, plan_sheet, read_geometry
 
 
 # ── Worker thread ──────────────────────────────────────────────────────────────
@@ -58,7 +58,7 @@ class InsertWorker(QThread):
             self.progress.emit(int(len(buffers) / total * 100))
             return img.size
 
-        plan = plan_sheet(p, image_size, geometry.row_px)
+        plan = plan_sheet(p, image_size, geometry.row_px, geometry.flavour)
         return plan, buffers
 
     def _do_insert(self):
@@ -127,8 +127,8 @@ class InsertWorker(QThread):
                 # rest as an offset inside that cell (Excel keeps an offset
                 # inside its cell, so it must not run past it).
                 marker = AnchorMarker(
-                    col=anchor.col - 1, colOff=pixels_to_EMU(anchor.x_off),
-                    row=anchor.row - 1, rowOff=pixels_to_EMU(anchor.y_off),
+                    col=anchor.col - 1, colOff=emu(anchor.x_off),
+                    row=anchor.row - 1, rowOff=emu(anchor.y_off),
                 )
                 xl_img.anchor = OneCellAnchor(
                     _from=marker,
