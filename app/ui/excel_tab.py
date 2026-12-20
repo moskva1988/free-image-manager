@@ -230,7 +230,8 @@ class ExcelTab(QWidget):
         for b in (self.btn_select_all, self.btn_take_all, self.btn_delete_all):
             b.hide()
             select_row.addWidget(b)
-        self.select_bar.hide()
+        self.select_bar.setFixedHeight(33)       # its height never changes: the sheet below must not be resized
+        self.select_bar.hide()                   # while it is drawn; it comes with an open workbook
         self.btn_apply = PrimaryPushButton(FluentIcon.SAVE, "Save without them")
         self.btn_apply.setToolTip("Save the workbook without the pictures you deleted or took out;\n"
                                   "no photos are inserted")
@@ -507,6 +508,7 @@ class ExcelTab(QWidget):
         if wanted == self._snapshot_of:
             return
         self._snapshot_of = wanted
+        self.select_bar.setVisible(wanted is not None)
         self._snapshot = None
         self._deleted, self._taken = set(), set()
         self.grid_preview.set_snapshot(None)
@@ -554,7 +556,6 @@ class ExcelTab(QWidget):
         «Take out all» and «Delete all» while they are all selected."""
         has = bool(self.grid_preview.remaining())
         chosen = has and self.grid_preview.all_chosen()
-        self.select_bar.setVisible(has)
         self.btn_select_all.setVisible(has)
         self.btn_take_all.setVisible(chosen)
         self.btn_delete_all.setVisible(chosen)

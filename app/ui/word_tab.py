@@ -379,7 +379,8 @@ class WordTab(QWidget):
         for b in (self.btn_select_all, self.btn_take_all, self.btn_delete_all):
             b.hide()
             select_row.addWidget(b)
-        self.select_bar.hide()
+        self.select_bar.setFixedHeight(33)       # its height never changes: the page below must not be resized
+        self.select_bar.hide()                   # while the drawing is under way; it comes with an open file
         lay.addWidget(self.select_bar)
 
         self.page_preview = PagePreview(self.thumbs)
@@ -563,6 +564,7 @@ class WordTab(QWidget):
         # a document of one's own gets only what is dragged onto it; a new one
         # is made of the pages of photos and nothing else
         self.cb_grid.setVisible(existing)
+        self.select_bar.setVisible(existing)
         self.btn_browse.setText("Browse..." if existing else "Save as...")
         self.btn_create.setText("Add to Document" if existing else "Create Document")
         source = (existing, self.le_file.text().strip())
@@ -873,6 +875,7 @@ class WordTab(QWidget):
         if not self._live:
             text += " · the document itself is not shown (the drawing engine is missing)"
         self.lbl_preview_info.setText(text)
+        self._sync_select_all()
         self.btn_fill_down.setEnabled(bool(self._free_below()) and bool(self._next_photos()))
 
     # ── The drawn document ────────────────────────────────────────────────
@@ -951,7 +954,6 @@ class WordTab(QWidget):
         «Take out all» and «Delete all» while they are all selected."""
         has = self.page_preview.existing_count() > 0
         chosen = has and self.page_preview.all_chosen()
-        self.select_bar.setVisible(has)
         self.btn_select_all.setVisible(has)
         self.btn_take_all.setVisible(chosen)
         self.btn_delete_all.setVisible(chosen)

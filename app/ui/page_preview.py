@@ -552,11 +552,11 @@ class PagePreview(QAbstractScrollArea):
         self._images = [None] * len(self._sizes)
         self._cells, self._cell_photos, self._blocks, self._paragraphs = [], {}, {}, []
         self._existing = {}
-        self._pending, self._busy, self._selected, self._hover = [], False, None, None
-        self.existing_state.emit()
+        self._pending, self._busy, self._hover = [], False, None
         self._update_scroll_range()
         self._place_bar()
         self.viewport().update()
+        self._selected = None
 
     def set_document(self, sizes, images, cells, plan: DocPlan | None, plan_page: int,
                      paragraphs=(), cell_photos=None, blocks=None, existing=None):
@@ -589,12 +589,11 @@ class PagePreview(QAbstractScrollArea):
                     self._selected = None
                 elif sel.get("path") and sel["path"] not in [p for _pg, _r, p in block["photos"]]:
                     sel["path"] = None
-        if self._all_chosen and not self._existing:
-            self._selected = None
-        self.existing_state.emit()
         self._update_scroll_range()
         self._place_bar()
         self.viewport().update()
+        if self._all_chosen and not self._existing:
+            self._selected = None               # nothing is left to be all of
 
     def settled(self):
         """The page is drawn for what was asked last, though nothing on it
