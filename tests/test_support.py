@@ -16,7 +16,7 @@ def settings(tmp_path):
 
 
 def test_days_between_offers():
-    assert so.next_offer("", TODAY) == "2026-12-15"              # first start: no days to wait
+    assert so.next_offer("", TODAY) == "2026-12-22"              # first start: a week to wait
     assert so.next_offer("later", TODAY) == "2026-12-29"         # not now: two weeks
     assert so.next_offer("support", TODAY) == "2027-01-14"       # window opened: a month
     assert so.offer_due("2026-12-15", TODAY) and not so.offer_due("2026-12-16", TODAY)
@@ -26,48 +26,59 @@ def test_days_between_offers():
 
 
 def test_offer_needs_both_the_day_and_the_photos():
-    assert OFFER_AFTER_PHOTOS == 50
+    assert OFFER_AFTER_PHOTOS == 500
     due, not_due = "2026-12-01", "2026-12-20"
-    assert offer_ready(due, 50, TODAY)
-    assert not offer_ready(due, 49, TODAY)                       # not enough photos yet
+    assert offer_ready(due, 500, TODAY)
+    assert not offer_ready(due, 499, TODAY)                      # not enough photos yet
     assert not offer_ready(not_due, 5000, TODAY)                 # too soon after the last offer
 
 
-def test_first_offer_comes_after_the_first_fifty_photos(tmp_path):
+def test_first_offer_comes_after_a_week_and_500_photos(tmp_path):
     state = OfferState(settings(tmp_path), today=TODAY)
-    assert state.day == "2026-12-15" and not state.ready(TODAY)  # nothing at the first start
-    state.add_photos(30)
+    assert state.day == "2026-12-22" and not state.ready(TODAY)  # nothing at the first start
+    state.add_photos(300)
     assert not state.ready(TODAY) and not state.ready(TODAY + timedelta(days=400))
     state.add_photos(0)
-    state.add_photos(20)
-    assert state.photos == 50 and state.ready(TODAY)
+    state.add_photos(200)
+    assert state.photos == 500
+    assert not state.ready(TODAY) and not state.ready(TODAY + timedelta(days=6))   # the week has not passed
+    assert state.ready(TODAY + timedelta(days=7))
+
+
+def test_a_big_first_job_brings_no_offer_in_the_first_week(tmp_path):
+    state = OfferState(settings(tmp_path), today=TODAY)
+    state.add_photos(5000)
+    assert not state.ready(TODAY) and state.ready(TODAY + timedelta(days=7))
 
 
 def test_state_survives_a_restart(tmp_path):
     store = settings(tmp_path)
     state = OfferState(store, today=TODAY)
-    state.add_photos(30)
+    state.add_photos(300)
     again = OfferState(store, today=TODAY + timedelta(days=3))   # the program started again
-    assert (again.photos, again.day) == (30, state.day)
-    assert not again.ready(TODAY + timedelta(days=3))
-    again.add_photos(20)
-    assert again.ready(TODAY + timedelta(days=3))
+    assert (again.photos, again.day) == (300, state.day)
+    assert not again.ready(TODAY + timedelta(days=7))
+    again.add_photos(200)
+    assert not again.ready(TODAY + timedelta(days=3)) and again.ready(TODAY + timedelta(days=7))
 
 
 def test_two_weeks_after_a_refusal_a_month_after_the_window(tmp_path):
+    first = TODAY + timedelta(days=7)
     state = OfferState(settings(tmp_path), today=TODAY)
-    state.add_photos(60)
-    assert state.ready(TODAY)
-    state.answered("later", TODAY)
-    assert (state.photos, state.day) == (0, "2026-12-29")
-    assert not state.ready(TODAY + timedelta(days=14))           # the day came, the photos did not
+    state.add_photos(600)
+    assert state.ready(first)
+    state.answered("later", first)
+    assert (state.photos, state.day) == (0, "2027-01-05")
+    assert not state.ready(first + timedelta(days=14))           # the day came, the photos did not
+    state.add_photos(499)
+    assert not state.ready(first + timedelta(days=14))           # one photo short
+    state.add_photos(1)
+    assert not state.ready(first + timedelta(days=13))           # not more than once in two weeks
+    assert state.ready(first + timedelta(days=14))
+    state.answered("support", first + timedelta(days=14))
     state.add_photos(500)
-    assert not state.ready(TODAY + timedelta(days=13))           # not more than once in two weeks
-    assert state.ready(TODAY + timedelta(days=14))
-    state.answered("support", TODAY + timedelta(days=14))
-    state.add_photos(500)
-    assert not state.ready(TODAY + timedelta(days=14 + 29))      # not more than once a month
-    assert state.ready(TODAY + timedelta(days=14 + 30))
+    assert not state.ready(first + timedelta(days=14 + 29))      # not more than once a month
+    assert state.ready(first + timedelta(days=14 + 30))
 
 
 def test_support_window_carries_only_the_page_address(qt_application):
