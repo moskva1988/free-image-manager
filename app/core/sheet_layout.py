@@ -9,51 +9,146 @@ Rows and columns are 1-based; pixel sizes are Excel's 96-dpi pixels.
 from __future__ import annotations
 
 import math
+import sys
 from dataclasses import dataclass, field
 
 from openpyxl.utils import column_index_from_string, get_column_letter
 
 from app.core.models import CM_TO_PX_96
 
-# Excel measures a column in "characters" of the workbook's default font: the
-# width of its widest digit (MDW, in px) is the unit. 7 px is Calibri 11 at
-# 96 dpi. This constant is the only place that assumes it: every width read
-# from a file and every width we write goes through the two functions below.
+# Excel sizes columns and rows differently on Windows and on the Mac, so the
+# sheet is modelled in one of two "flavours", chosen by the system the program
+# runs on (``excel_flavour``). Every geometry function takes the flavour as its
+# last argument and uses ``excel_flavour()`` when it is left out.
+#   windows: columns in whole px from a width in characters (MDW 7 px per
+#            character, 5 px padding); rows in whole px (1 pt = 4/3 px).
+#   mac:     columns and rows in whole points (1 pt = 4/3 px at 96 dpi).
+# All sizes the program works with are px at 96 dpi (floats: 53 pt = 70.67 px).
+WINDOWS, MAC = "windows", "mac"
+EMU_PER_PX = 9525
+EMU_PER_PT = 12700
+
+
+def system_flavour(platform: str) -> str:
+    return MAC if platform == "darwin" else WINDOWS
+
+
+def excel_flavour() -> str:
+    """The Excel the pictures are laid out for: the one of the system we run on
+    (macOS: "mac", everything else: "windows"). The one place that decides."""
+    return system_flavour(sys.platform)
+
+
+def _flavour(flavour: str | None) -> str:
+    flavour = flavour or excel_flavour()
+    if flavour not in (WINDOWS, MAC):
+        raise ValueError(f"unknown Excel flavour {flavour!r}")
+    return flavour
+
+
+# Excel for Windows measures a column in "characters" of the workbook's default
+# font: the width of its widest digit (MDW, in px) is the unit. 7 px is Calibri
+# 11 at 96 dpi. This constant is the only place that assumes it.
 MDW = 7
 CELL_PADDING_PX = 5                   # Excel adds 5 px of padding (2 * ceil(MDW / 4) + 1)
 DEFAULT_BASE_COL_CHARS = 8            # sheetFormatPr baseColWidth when the file doesn't say
 
-DEFAULT_COL_PX = 64.0                 # a column with no width at all: 8 characters, 64 px
-DEFAULT_ROW_PX = 15 * 4 / 3           # default row height (15 pt) = 20 px
+# Excel for Mac: a column of ``width`` is round(6 * width) whole points (see
+# ``file_width_to_px``); a column with no width is 6 * base + 5 points.
+MAC_PT_PER_CHAR = 6
+DEFAULT_ROW_PT = 15
+
+HEADER_ROW_PX = 29                    # a group header's row (22 pt): whole px on Windows
 HEADER_ROW_PT = 22
-POINTS_PER_CM = 28.35
+_EPS = 1e-9
 
 
-def file_width_to_px(width: float) -> float:
+def pt_to_px(points: float) -> float:
+    return points * 4 / 3
+
+
+def px_to_pt(px: float) -> float:
+    return px * 0.75
+
+
+def _half_up(x: float) -> int:
+    return math.floor(x + 0.5 + _EPS)
+
+
+def _ceil(x: float) -> int:
+    return math.ceil(x - _EPS)
+
+
+def mac_col_points(width: float) -> int:
+    """Whole points Excel for Mac gives a column with this ``width`` attribute:
+    6 per character, to the nearest point (a half goes down), measured in Excel."""
+    q = math.trunc(width * 256) / 256
+    return max(0, math.ceil(MAC_PT_PER_CHAR * q - 0.5))
+
+
+def file_width_to_px(width: float, flavour: str | None = None) -> float:
     """Pixels Excel shows for the ``width`` attribute of a column (ECMA-376
     18.3.1.13). That number is not "characters": it already includes the padding."""
+    if _flavour(flavour) == MAC:
+        return pt_to_px(mac_col_points(width))
     return float(math.trunc(((256 * width + math.trunc(128 / MDW)) / 256) * MDW))
 
 
-def px_to_file_width(px: float) -> float:
-    """The ``width`` to write into a file so that Excel shows a column ``px`` wide:
-    the characters Excel's own column-width box would show, stored the way
-    Excel stores them (padding included, in 1/256 of a character)."""
+def px_to_file_width(px: float, flavour: str | None = None) -> float:
+    """The ``width`` to write into a file so that a column is at least ``px`` wide
+    and (nearly) no wider; ``file_width_to_px`` of the result is the size it gets."""
+    if _flavour(flavour) == MAC:
+        points = max(0, _ceil(px_to_pt(px)))
+        if points == 0:
+            return 0.0
+        # the smallest multiple of 1/256 that Excel rounds to exactly ``points``
+        return ((256 * points - 128) // MAC_PT_PER_CHAR + 1) / 256
+    px = _ceil(px)                  # whole pixels, never less than asked for
     chars = max(0.0, math.trunc((px - CELL_PADDING_PX) / MDW * 100 + 0.5) / 100)
     return math.trunc((chars * MDW + CELL_PADDING_PX) / MDW * 256) / 256
 
 
-def default_col_px(base_chars: float | None = None, default_width: float | None = None) -> float:
+def default_col_px(base_chars: float | None = None, default_width: float | None = None,
+                   flavour: str | None = None) -> float:
     """Width of the columns the sheet gives no width: ``defaultColWidth`` when the
-    file has it, else the base width plus padding, up to a multiple of 8 px."""
+    file has it, else the one of the base width."""
     if default_width:
-        return file_width_to_px(default_width)
+        return file_width_to_px(default_width, flavour)
     base = DEFAULT_BASE_COL_CHARS if base_chars is None else base_chars
+    if _flavour(flavour) == MAC:
+        return pt_to_px(MAC_PT_PER_CHAR * base + 5)
     return float(math.ceil((base * MDW + CELL_PADDING_PX) / 8) * 8)
 
 
-def points_to_px(points: float) -> float:
-    return points * 4 / 3
+def row_pt_to_px(points: float, flavour: str | None = None) -> float:
+    """The height Excel gives a row whose ``ht`` is ``points``. Windows: whole px.
+    Mac: whole points (the px it rounds up to, then 3/4 of that, cut off)."""
+    if _flavour(flavour) == MAC:
+        return pt_to_px(math.trunc(_ceil(pt_to_px(points)) * 0.75 + _EPS))
+    return float(_half_up(pt_to_px(points)))
+
+
+def px_to_row_pt(px: float, flavour: str | None = None) -> float:
+    """The ``ht`` to write so that a row is at least ``px`` high: whole px on
+    Windows (3/4 pt each), whole points on the Mac."""
+    if _flavour(flavour) == MAC:
+        return float(max(0, _ceil(px_to_pt(px))))
+    return px_to_pt(max(0, _ceil(px)))
+
+
+def default_row_px(default_height: float | None = None, flavour: str | None = None) -> float:
+    """Height of the rows the sheet gives no height."""
+    return row_pt_to_px(DEFAULT_ROW_PT if not default_height else default_height, flavour)
+
+
+def header_row_pt(flavour: str | None = None) -> float:
+    """The ``ht`` of a group's header row (about 22 pt)."""
+    return px_to_row_pt(HEADER_ROW_PX, flavour) if _flavour(flavour) == WINDOWS else float(HEADER_ROW_PT)
+
+
+def emu(px: float) -> int:
+    """px to EMU, rounded once, at the very end."""
+    return int(round(px * EMU_PER_PX))
 
 
 def _offsets(sizes: list[float], gap: float) -> list[float]:
@@ -109,10 +204,17 @@ class Axis:
 class SheetGeometry:
     """Sizes of a worksheet's own columns and rows, in px (hidden = 0). One
     reader (``read_geometry``) serves the writer and the preview."""
-    default_col_px: float = DEFAULT_COL_PX
-    default_row_px: float = DEFAULT_ROW_PX
+    default_col_px: float | None = None         # None: the flavour's own default
+    default_row_px: float | None = None
     col_px_custom: dict[int, float] = field(default_factory=dict)
     row_px_custom: dict[int, float] = field(default_factory=dict)
+    flavour: str = field(default_factory=excel_flavour)
+
+    def __post_init__(self):
+        if self.default_col_px is None:
+            self.default_col_px = default_col_px(flavour=self.flavour)
+        if self.default_row_px is None:
+            self.default_row_px = default_row_px(flavour=self.flavour)
 
     def col_px(self, col: int) -> float:
         return self.col_px_custom.get(col, self.default_col_px)
@@ -124,14 +226,15 @@ class SheetGeometry:
 MAX_SHEET_COLS = 16384
 
 
-def read_geometry(ws) -> SheetGeometry:
+def read_geometry(ws, flavour: str | None = None) -> SheetGeometry:
     """Column widths and row heights of an openpyxl worksheet, as Excel shows them."""
-    geo = SheetGeometry()
+    flavour = _flavour(flavour)
+    geo = SheetGeometry(flavour=flavour)
     fmt = ws.sheet_format
     if fmt is not None:
-        geo.default_col_px = default_col_px(fmt.baseColWidth, fmt.defaultColWidth)
+        geo.default_col_px = default_col_px(fmt.baseColWidth, fmt.defaultColWidth, flavour)
         if fmt.defaultRowHeight:
-            geo.default_row_px = points_to_px(fmt.defaultRowHeight)
+            geo.default_row_px = default_row_px(fmt.defaultRowHeight, flavour)
     for letter, dim in ws.column_dimensions.items():
         first = dim.min or column_index_from_string(letter)
         last = dim.max or first
@@ -139,12 +242,12 @@ def read_geometry(ws) -> SheetGeometry:
             if dim.hidden:
                 geo.col_px_custom[col] = 0.0
             elif dim.width is not None:
-                geo.col_px_custom[col] = file_width_to_px(dim.width)
+                geo.col_px_custom[col] = file_width_to_px(dim.width, flavour)
     for row, dim in ws.row_dimensions.items():
         if dim.hidden:
             geo.row_px_custom[row] = 0.0
         elif dim.height is not None:
-            geo.row_px_custom[row] = points_to_px(dim.height)
+            geo.row_px_custom[row] = row_pt_to_px(dim.height, flavour)
     return geo
 
 
@@ -202,21 +305,24 @@ class SheetPlan:
     hidden_rows: tuple[int, int] | None = None      # collapsed contents rows (first, last)
     toc_entries: list[tuple[str, str]] = field(default_factory=list)   # (title, header cell)
     end_row: int = 1                                 # first free row after the layout
+    flavour: str = field(default_factory=excel_flavour)
 
     # ── Geometry for drawing ──────────────────────────────────────────────
     def col_file_widths(self) -> dict[int, float]:
         """The ``width`` to write for each column the plan sizes."""
-        return {col: px_to_file_width(px) for col, px in self.col_widths_px.items()}
+        return {col: px_to_file_width(px, self.flavour) for col, px in self.col_widths_px.items()}
 
     def col_px(self, col: int) -> float:
         px = self.col_widths_px.get(col)
-        return file_width_to_px(px_to_file_width(px)) if px is not None else DEFAULT_COL_PX
+        if px is None:
+            return default_col_px(flavour=self.flavour)
+        return file_width_to_px(px_to_file_width(px, self.flavour), self.flavour)
 
     def row_px(self, row: int) -> float:
         if self.hidden_rows and self.hidden_rows[0] <= row <= self.hidden_rows[1]:
             return 0.0
         points = self.row_heights_pt.get(row)
-        return points_to_px(points) if points is not None else DEFAULT_ROW_PX
+        return row_pt_to_px(points, self.flavour) if points is not None else default_row_px(flavour=self.flavour)
 
     def col_left(self, col: int) -> float:
         """Left edge of a column, px from the start column's left edge."""
@@ -235,12 +341,14 @@ class SheetPlan:
         then the sizes the plan sets."""
         cols = dict(snapshot.col_px_custom) if snapshot is not None else {}
         rows = dict(snapshot.row_px_custom) if snapshot is not None else {}
-        cols.update({c: file_width_to_px(w) for c, w in self.col_file_widths().items()})
-        rows.update({r: points_to_px(points) for r, points in self.row_heights_pt.items()})
+        cols.update({c: file_width_to_px(w, self.flavour) for c, w in self.col_file_widths().items()})
+        rows.update({r: row_pt_to_px(points, self.flavour) for r, points in self.row_heights_pt.items()})
         if self.hidden_rows:
             rows.update({r: 0.0 for r in range(self.hidden_rows[0], self.hidden_rows[1] + 1)})
-        return (Axis(snapshot.default_col_px if snapshot is not None else DEFAULT_COL_PX, cols),
-                Axis(snapshot.default_row_px if snapshot is not None else DEFAULT_ROW_PX, rows))
+        return (Axis(snapshot.default_col_px if snapshot is not None
+                     else default_col_px(flavour=self.flavour), cols),
+                Axis(snapshot.default_row_px if snapshot is not None
+                     else default_row_px(flavour=self.flavour), rows))
 
     def anchors(self, snapshot=None) -> list[Anchor]:
         """The anchor of every photo, in the order of ``images``. The one place
@@ -285,14 +393,17 @@ def display_size_cm(p: dict, img_w: int, img_h: int) -> tuple[float, float]:
     return w_cm, h_cm
 
 
-def plan_sheet(p: dict, image_size, row_height_px=None) -> SheetPlan:
+def plan_sheet(p: dict, image_size, row_height_px=None, flavour: str | None = None) -> SheetPlan:
     """Lay the photo groups out from the start cell.
 
     ``image_size(path)`` gives the pixel size of a photo as it is inserted
     (after crop). ``row_height_px(row)`` gives the height of existing sheet
-    rows; default-height rows are assumed when it is omitted.
+    rows; default-height rows are assumed when it is omitted. ``flavour``: the
+    Excel the sheet is laid out for (default: the system's).
     """
-    row_height_px = row_height_px or (lambda _row: DEFAULT_ROW_PX)
+    flavour = _flavour(flavour)
+    default_row = default_row_px(flavour=flavour)
+    row_height_px = row_height_px or (lambda _row: default_row)
     start_col = column_index_from_string(p["start_col"])
     cols = max(1, int(p["grid_cols"]))
     use_groups = bool(p.get("use_groups"))
@@ -301,7 +412,7 @@ def plan_sheet(p: dict, image_size, row_height_px=None) -> SheetPlan:
     gap_v = p.get("gap_v_cm", 0.5) * CM_TO_PX_96
     groups = p["groups"]
 
-    plan = SheetPlan(start_col=start_col, start_row=p["start_row"])
+    plan = SheetPlan(start_col=start_col, start_row=p["start_row"], flavour=flavour)
     current_row = p["start_row"]
     letter = get_column_letter(start_col)
 
@@ -317,7 +428,7 @@ def plan_sheet(p: dict, image_size, row_height_px=None) -> SheetPlan:
     for group in groups:
         if use_groups:
             plan.texts.append(TextCell(start_col, current_row, group["title"], "header"))
-            plan.row_heights_pt[current_row] = HEADER_ROW_PT
+            plan.row_heights_pt[current_row] = header_row_pt(flavour)
             plan.toc_entries.append((group["title"], f"{letter}{current_row}"))
             header_rows.append(current_row)
             current_row += 1
@@ -334,7 +445,8 @@ def plan_sheet(p: dict, image_size, row_height_px=None) -> SheetPlan:
                 col, row = start_col + i % cols, current_row + i // cols
                 # A cell must hold the largest photo of its column / row.
                 plan.col_widths_px[col] = max(plan.col_widths_px.get(col, 0), w_cm * CM_TO_PX_96)
-                plan.row_heights_pt[row] = max(plan.row_heights_pt.get(row, 0), h_cm * POINTS_PER_CM)
+                plan.row_heights_pt[row] = max(plan.row_heights_pt.get(row, 0),
+                                               px_to_row_pt(h_cm * CM_TO_PX_96, flavour))
                 index += 1
                 plan.images.append(Placement(path, index, col, row, 0.0, 0.0,
                                              w_cm * CM_TO_PX_96, h_cm * CM_TO_PX_96, True))

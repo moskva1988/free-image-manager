@@ -642,7 +642,8 @@ class ExcelTab(QWidget):
         crop = params["crop_ratio"]
         snapshot = self._snapshot
         plan = plan_sheet(params, lambda path: self._inserted_size(path, crop),
-                          snapshot.row_px if snapshot is not None else None)
+                          snapshot.row_px if snapshot is not None else None,
+                          snapshot.flavour if snapshot is not None else None)
         self.grid_preview.set_plan(plan, crop)
         info = f"from {params['start_col']}{params['start_row']}"
         if plan.images:
