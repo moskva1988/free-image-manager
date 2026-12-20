@@ -40,6 +40,7 @@ class GridPreview(QAbstractScrollArea):
         super().__init__(parent)
         self._thumbs = thumbs
         self._plan: SheetPlan | None = None
+        self._anchors: dict[int, object] = {}   # Placement.index -> where the file anchors it
         self._snapshot = None
         self._crop_ratio = None
         self._zoom = 0.7
@@ -122,11 +123,14 @@ class GridPreview(QAbstractScrollArea):
         self._crop_ratio = crop_ratio
         if plan is not None:
             self._cols, self._rows = plan.axes(self._snapshot)
+            self._anchors = {p.index: a for p, a in zip(plan.images, plan.anchors(self._snapshot))}
         elif self._snapshot is not None:
             self._cols = Axis(self._snapshot.default_col_px, self._snapshot.col_px_custom)
             self._rows = Axis(self._snapshot.default_row_px, self._snapshot.row_px_custom)
         else:
             self._cols, self._rows = Axis(DEFAULT_COL_PX), Axis(DEFAULT_ROW_PX)
+        if plan is None:
+            self._anchors = {}
         origin = (plan.start_col, plan.start_row) if plan else None
         self._update_scroll_range()
         if origin != self._origin and not self._keep_scroll:
@@ -175,8 +179,10 @@ class GridPreview(QAbstractScrollArea):
 
     # ── Geometry (sheet px, from A1) ──────────────────────────────────────
     def _photo_sheet_rect(self, place) -> tuple[float, float, float, float]:
-        return (self._cols.offset(place.col) + place.x_off,
-                self._rows.offset(place.row) + place.y_off, place.w, place.h)
+        # where the file anchors it: the cell holding its corner, plus the offset in it
+        a = self._anchors[place.index]
+        return (self._cols.offset(a.col) + a.x_off, self._rows.offset(a.row) + a.y_off,
+                place.w, place.h)
 
     def _picture_sheet_rect(self, pic) -> tuple[float, float, float, float]:
         x = self._cols.offset(pic.col) + pic.x_off

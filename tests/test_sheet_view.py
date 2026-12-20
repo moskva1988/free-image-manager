@@ -57,7 +57,7 @@ def test_snapshot_reads_what_is_on_the_sheet(workbook):
     assert cells[(4, 2)].text == "85%" and cells[(4, 2)].align == "right"
     assert cells[(4, 3)].text == "01.12.2026"
     assert cells[(5, 2)].text == "42" and cells[(5, 1)].align == "left"
-    assert snap.col_px(1) == pytest.approx(30 * 7 + 5) and snap.col_px(2) == DEFAULT_COL_PX
+    assert snap.col_px(1) == 210 and snap.col_px(2) == DEFAULT_COL_PX
     assert snap.col_px(6) == 0                                  # hidden column
     assert snap.row_px(1) == pytest.approx(40) and snap.row_px(7) == 0 and snap.row_px(2) == DEFAULT_ROW_PX
 
@@ -94,9 +94,9 @@ def test_plan_geometry_follows_the_existing_sheet(workbook):
         "display_w_cm": 6.0, "display_h_cm": 4.5, "display_mode": 2, "grid_cols": 2,
         "start_col": "B", "start_row": 12, "placement": "over", "gap_h_cm": 0.5, "gap_v_cm": 0.5,
     }
-    plan = plan_sheet(params, lambda _p: (400, 300), snap.row_px_as_set)
+    plan = plan_sheet(params, lambda _p: (400, 300), snap.row_px)
     cols, rows = plan.axes(snap)
-    assert cols.offset(2) == pytest.approx(30 * 7 + 5)          # after the wide column A
+    assert cols.offset(2) == 210          # after the wide column A
     assert rows.offset(12) == pytest.approx(40 + 9 * DEFAULT_ROW_PX)    # tall row 1, hidden row 7
     assert rows.size(7) == 0 and cols.size(6) == 0
 

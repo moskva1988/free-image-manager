@@ -45,11 +45,11 @@ def test_preview_plan_matches_the_written_file(name, photos, tmp_path, qt_app):
     plan = plan_sheet(params, inserted_size(params))
     assert len(plan.images) == len(written)
     emu = 9525
-    for place, (col, row, col_off, row_off, cx, cy) in zip(plan.images, written):
-        assert (place.col - 1, place.row - 1) == (col, row)
-        if not place.in_cell:
-            assert place.x_off * emu == pytest.approx(col_off, abs=emu)
-            assert place.y_off * emu == pytest.approx(row_off, abs=emu)
+    for place, anchor, (col, row, col_off, row_off, cx, cy) in zip(plan.images, plan.anchors(), written):
+        # the file anchors a photo at the cell that holds its corner, offset inside that cell
+        assert (anchor.col - 1, anchor.row - 1) == (col, row)
+        assert anchor.x_off * emu == pytest.approx(col_off, abs=emu)
+        assert anchor.y_off * emu == pytest.approx(row_off, abs=emu)
         # a pixel or two of rounding from the crop is fine
         assert place.w * emu == pytest.approx(cx, rel=0.01)
         assert place.h * emu == pytest.approx(cy, rel=0.01)
