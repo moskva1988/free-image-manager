@@ -372,9 +372,15 @@ class WordTab(QWidget):
         self.btn_delete_all = PushButton(FluentIcon.DELETE, "Delete all")
         self.btn_delete_all.setToolTip("Take all the selected pictures out of the document")
         self.btn_delete_all.clicked.connect(lambda: self.page_preview.ask_all("delete"))
-        for i, b in enumerate((self.btn_select_all, self.btn_take_all, self.btn_delete_all)):
+        self.select_bar = QWidget()             # under the header: the header has no room for three more buttons
+        select_row = QHBoxLayout(self.select_bar)
+        select_row.setContentsMargins(0, 0, 0, 0)
+        select_row.addStretch(1)
+        for b in (self.btn_select_all, self.btn_take_all, self.btn_delete_all):
             b.hide()
-            head.insertWidget(3 + i, b)
+            select_row.addWidget(b)
+        self.select_bar.hide()
+        lay.addWidget(self.select_bar)
 
         self.page_preview = PagePreview(self.thumbs)
         self.page_preview.setToolTip(
@@ -945,6 +951,7 @@ class WordTab(QWidget):
         «Take out all» and «Delete all» while they are all selected."""
         has = self.page_preview.existing_count() > 0
         chosen = has and self.page_preview.all_chosen()
+        self.select_bar.setVisible(has)
         self.btn_select_all.setVisible(has)
         self.btn_take_all.setVisible(chosen)
         self.btn_delete_all.setVisible(chosen)

@@ -223,9 +223,14 @@ class ExcelTab(QWidget):
         self.btn_delete_all = PushButton(FluentIcon.DELETE, "Delete all")
         self.btn_delete_all.setToolTip("Delete all the selected pictures from the sheet")
         self.btn_delete_all.clicked.connect(self._delete_all)
+        self.select_bar = QWidget()             # under the header: the header has no room for three more buttons
+        select_row = QHBoxLayout(self.select_bar)
+        select_row.setContentsMargins(0, 0, 0, 0)
+        select_row.addStretch(1)
         for b in (self.btn_select_all, self.btn_take_all, self.btn_delete_all):
             b.hide()
-            head.addWidget(b)
+            select_row.addWidget(b)
+        self.select_bar.hide()
         self.btn_apply = PrimaryPushButton(FluentIcon.SAVE, "Save without them")
         self.btn_apply.setToolTip("Save the workbook without the pictures you deleted or took out;\n"
                                   "no photos are inserted")
@@ -236,6 +241,7 @@ class ExcelTab(QWidget):
         head.addWidget(self.lbl_zoom)
         head.addWidget(self.btn_zoom_in)
         lay.addLayout(head)
+        lay.addWidget(self.select_bar)
 
         self.grid_preview = GridPreview(self.thumbs)
         self.grid_preview.setToolTip(
@@ -548,6 +554,7 @@ class ExcelTab(QWidget):
         «Take out all» and «Delete all» while they are all selected."""
         has = bool(self.grid_preview.remaining())
         chosen = has and self.grid_preview.all_chosen()
+        self.select_bar.setVisible(has)
         self.btn_select_all.setVisible(has)
         self.btn_take_all.setVisible(chosen)
         self.btn_delete_all.setVisible(chosen)
