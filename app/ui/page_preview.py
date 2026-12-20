@@ -446,6 +446,7 @@ class PagePreview(QAbstractScrollArea):
     existing_removed = pyqtSignal(list)             # pictures the document had (their numbers): delete them
     existing_taken = pyqtSignal(list)               # ... save them as files and put them on the list
     existing_edit = pyqtSignal(list)                # ... make them photos of ours where they stand
+    existing_state = pyqtSignal()                   # what the document had, or "all selected", changed
 
     def __init__(self, thumbs, parent=None):
         super().__init__(parent)
@@ -462,7 +463,8 @@ class PagePreview(QAbstractScrollArea):
         self._zoom = 1.0
         self._steps = ZoomSteps()
         self._photo_rects: list[tuple] = []     # (PhotoBox, QRectF) of the grid photos
-        self._selected = None                   # {"kind": "cell", "key"} | {"kind": "block", "para", "path"}
+        self._all_chosen = False                # "Select all pictures in file": every picture the document had
+        self._sel = None                        # see ``_selected``
         self._hover = None                      # the placed photo under the pointer
         self._drag = None
         self._drop = None                       # where what is dragged would land
@@ -493,6 +495,55 @@ class PagePreview(QAbstractScrollArea):
         self.horizontalScrollBar().valueChanged.connect(self._want_sharper)
         thumbs.ready.connect(lambda _path: self.viewport().update())
 
+    @property
+    def _selected(self):
+        """{"kind": "cell", "key"} | {"kind": "block", "para", "path"} | {"kind": "own", "k"}.
+        Choosing anything by itself drops "all pictures of the file"."""
+        return self._sel
+
+    @_selected.setter
+    def _selected(self, value):
+        self._sel = value
+        if self._all_chosen:
+            self._all_chosen = False
+            self.existing_state.emit()
+
+    # ── All the pictures the document had ─────────────────────────────────
+    def existing_count(self) -> int:
+        return len(self._existing)
+
+    def all_chosen(self) -> bool:
+        return self._all_chosen
+
+    def choose_all_existing(self, on: bool = True):
+        """Select (or drop the selection of) every picture the document still has."""
+        if on and not self._existing:
+            return
+        if on:
+            self._selected = None
+            self._all_chosen = True
+            self.existing_state.emit()
+        elif self._all_chosen:
+            self._selected = None
+        self._place_bar()
+        self.viewport().update()
+
+    def ask_all(self, what: str):
+        """"take" or "delete" for every picture the document had at once."""
+        numbers = sorted(self._existing)
+        if not self._all_chosen or not numbers:
+            return
+        for n in numbers:
+            self._pending.append(("veil", self._existing[n]["page"], self._existing[n]["rect"], None))
+        if what == "delete":
+            for n in numbers:
+                self._existing.pop(n, None)
+        self._hover = None
+        self._selected = None
+        self._place_bar()
+        self.viewport().update()
+        (self.existing_removed if what == "delete" else self.existing_taken).emit(numbers)
+
     # ── Content ───────────────────────────────────────────────────────────
     def set_plan(self, plan: DocPlan | None, page_label: str = "Page"):
         """Sketch the grid pages from their plan (no drawn pages yet)."""
@@ -501,10 +552,11 @@ class PagePreview(QAbstractScrollArea):
         self._images = [None] * len(self._sizes)
         self._cells, self._cell_photos, self._blocks, self._paragraphs = [], {}, {}, []
         self._existing = {}
-        self._pending, self._busy, self._selected, self._hover = [], False, None, None
+        self._pending, self._busy, self._hover = [], False, None
         self._update_scroll_range()
         self._place_bar()
         self.viewport().update()
+        self._selected = None
 
     def set_document(self, sizes, images, cells, plan: DocPlan | None, plan_page: int,
                      paragraphs=(), cell_photos=None, blocks=None, existing=None):
@@ -540,6 +592,8 @@ class PagePreview(QAbstractScrollArea):
         self._update_scroll_range()
         self._place_bar()
         self.viewport().update()
+        if self._all_chosen and not self._existing:
+            self._selected = None               # nothing is left to be all of
 
     def settled(self):
         """The page is drawn for what was asked last, though nothing on it
@@ -1309,7 +1363,7 @@ class PagePreview(QAbstractScrollArea):
         item = self._selected_item()
         if event.key() in (Qt.Key_Delete, Qt.Key_Backspace) and item is not None:
             self._remove(item)
-        elif event.key() == Qt.Key_Escape and self._selected is not None:
+        elif event.key() == Qt.Key_Escape and (self._selected is not None or self._all_chosen):
             self.clear_selection()
         else:
             super().keyPressEvent(event)
@@ -1514,7 +1568,7 @@ class PagePreview(QAbstractScrollArea):
                 continue
             if drag is not None and self._same(drag, item):
                 p.fillRect(rect, QColor(255, 255, 255, 170))
-            is_chosen = self._same(item, chosen_item)
+            is_chosen = self._same(item, chosen_item) or (self._all_chosen and item["kind"] == "own")
             if is_chosen or self._same(item, self._hover):
                 p.setPen(QPen(accent, 2 if is_chosen else 1.5))
                 p.setBrush(Qt.NoBrush)

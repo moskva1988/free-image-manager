@@ -163,7 +163,8 @@ def test_pictures_are_taken_out_as_files(filled, tmp_path):
 import os                                                           # noqa: E402
 import tempfile                                                     # noqa: E402
 
-from PyQt5.QtCore import QPoint, QSettings, Qt                      # noqa: E402
+from PyQt5.QtCore import QEvent, QPoint, QSettings, Qt                 # noqa: E402
+from PyQt5.QtGui import QKeyEvent                                   # noqa: E402
 
 import app.ui.main_window as mw                                     # noqa: E402
 from test_word_objects import ORG, Page                             # noqa: E402
@@ -270,3 +271,65 @@ def test_pictures_of_the_document_become_photos_one_can_change(page, filled):
     saved = Document(filled)
     assert len(saved.inline_shapes) == 4 and len(saved.tables) == 2           # the same photos, once each
     assert [c.paragraphs[-1].text for c in saved.tables[0].rows[0].cells] == ["Photo 1", "Photo 2", "Photo 3"]
+
+
+def test_select_all_pictures_of_the_document(page, filled):
+    view, tab = page.view, page.tab
+    assert tab.btn_select_all.text() == "Select all pictures in file"
+    assert not tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+    tab.btn_select_all.click()
+    assert view.all_chosen() and not tab.btn_take_all.isHidden() and not tab.btn_delete_all.isHidden()
+    assert (tab.btn_take_all.text(), tab.btn_delete_all.text()) == ("Take out all", "Delete all")
+    tab.btn_select_all.click()                                                # again: dropped
+    assert not view.all_chosen() and tab.btn_take_all.isHidden()
+    tab.btn_select_all.click()
+    view.keyPressEvent(QKeyEvent(QEvent.KeyPress, Qt.Key_Escape, Qt.NoModifier))
+    assert not view.all_chosen() and tab.btn_delete_all.isHidden()
+    tab.btn_select_all.click()
+    view.select_existing(1)                                                   # one picture chosen: dropped
+    assert not view.all_chosen() and tab.btn_take_all.isHidden()
+    tab.btn_select_all.click()
+    page.click(QPoint(3, 3))                                                  # an empty place
+    assert not view.all_chosen() and tab.btn_take_all.isHidden()
+
+    tab.btn_select_all.click()
+    tab.btn_take_all.click()
+    page.settle()
+    assert tab._taken == {0, 1, 2, 3} and view._existing == {}
+    files = tab.library.paths()
+    assert len(files) == 4 and all(os.path.realpath(f).startswith(os.path.realpath(tempfile.gettempdir()))
+                                   for f in files)
+    assert not os.path.exists(os.path.join(os.path.dirname(filled), "report - photos"))
+    assert tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+
+
+def test_select_all_pictures_then_delete_all_and_put_back(page, filled):
+    view, tab = page.view, page.tab
+    tab.btn_select_all.click()
+    tab.btn_delete_all.click()
+    page.settle()
+    assert tab._deleted == {0, 1, 2, 3} and view._existing == {} and tab.library.paths() == []
+    assert tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
+    assert "4 deleted" in tab.btn_restore.text()
+    tab.btn_restore.click()
+    page.settle()
+    assert tab._deleted == set() and sorted(view._existing) == [0, 1, 2, 3] and not tab.btn_select_all.isHidden()
+    tab.btn_select_all.click()
+    tab.btn_delete_all.click()
+    page.settle()
+    tab._do_create()                                                          # saved by the main button
+    tab.worker.wait(20000)
+    page.settle()
+    assert len(Document(filled).inline_shapes) == 0
+
+
+def test_no_select_all_on_a_document_without_pictures(page, tmp_path):
+    tab = page.tab
+    plain = tmp_path / "plain.docx"
+    d = Document()
+    d.add_paragraph("Nothing here")
+    d.save(str(plain))
+    tab.le_file.setText(str(plain))
+    tab._on_file_mode_changed()
+    page.settle()
+    assert tab.btn_select_all.isHidden() and tab.btn_take_all.isHidden() and tab.btn_delete_all.isHidden()
