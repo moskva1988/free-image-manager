@@ -114,6 +114,8 @@ class GroupsPanel(QWidget):
         self.btn_add_group.hide()
         self.btn_remove = PushButton(FluentIcon.DELETE, "Remove")
         self.btn_remove.clicked.connect(self._remove_selected)
+        self.btn_clear = PushButton(FluentIcon.BROOM, "Clear all")     # as on the Photos tab
+        self.btn_clear.clicked.connect(self._clear)
         self.btn_move_up = PushButton("▲")
         self.btn_move_up.setMaximumWidth(40)
         self.btn_move_up.setToolTip("Move up")
@@ -122,7 +124,7 @@ class GroupsPanel(QWidget):
         self.btn_move_down.setMaximumWidth(40)
         self.btn_move_down.setToolTip("Move down")
         self.btn_move_down.clicked.connect(lambda: self._move_selected(1))
-        for b in (self.btn_add_img, self.btn_add_group, self.btn_remove,
+        for b in (self.btn_add_img, self.btn_add_group, self.btn_remove, self.btn_clear,
                   self.btn_move_up, self.btn_move_down):
             btn_row.addWidget(b)
         btn_row.addStretch()
@@ -365,6 +367,15 @@ class GroupsPanel(QWidget):
             self.library.remove(images)
         for gi in sorted(groups, reverse=True):
             self._delete_group_silently(gi)
+
+    def _clear(self):
+        """Empty the list of photos, the same way as Clear all on the Photos tab."""
+        total = self.library.count()
+        if total and QMessageBox.question(
+                self, "Clear", f"Remove all {total} images from the list?\n"
+                "The files themselves are not deleted.",
+                QMessageBox.Yes | QMessageBox.No) == QMessageBox.Yes:
+            self.library.clear()
 
     def _delete_group_silently(self, gi):
         if len(self.groups) > 1:
