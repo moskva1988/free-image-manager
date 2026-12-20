@@ -245,9 +245,12 @@ class Page:
             limit = 120.0 if os.environ.get("CI") else 30.0
         end = time.time() + limit
         QTest.qWait(250)                                            # the redraw is asked for after a moment
-        while time.time() < end and self.drawn < self.tab._token:
-            QTest.qWait(20)
-        QTest.qWait(50)
+        while True:
+            while time.time() < end and self.drawn < self.tab._token:
+                QTest.qWait(20)
+            QTest.qWait(200)                # quiet for longer than the tab's own wait before it asks again
+            if self.drawn >= self.tab._token or time.time() >= end:
+                break                       # else a drawing was asked for in that quiet moment: wait for it too
         assert self.drawn >= self.tab._token, "the page was not drawn in time"
 
     def at(self, page, rect, fx=0.5, fy=0.5) -> QPoint:
