@@ -13,9 +13,9 @@ drawn on the spot, so no network is needed.
 The reminder comes right after the program has helped, never at start-up:
 enough photos processed since the last offer AND its day has come.
 
-    the first offer             after the first 50 photos
-    «Not now», or no answer     not sooner than two weeks later
-    the Support window opened   not sooner than a month later
+    the first offer             a week after the first start, and after 500 photos
+    «Not now», or no answer     not sooner than two weeks later, and 500 photos more
+    the Support window opened   not sooner than a month later, and 500 photos more
 """
 
 from __future__ import annotations
@@ -26,7 +26,7 @@ from app.core.models import OFFER_AFTER_PHOTOS
 
 SUPPORT_PAGE = "https://moskva1988.github.io/support/"
 
-FIRST_DAYS = 0      # the first offer: no days to wait, only the photos
+FIRST_DAYS = 7      # the first offer: not in the first week after the first start
 LATER_DAYS = 14     # «Not now», or no answer at all: not more than once in two weeks
 AGAIN_DAYS = 30     # the Support window was opened: not more than once a month
 WAIT = {"": FIRST_DAYS, "later": LATER_DAYS, "support": AGAIN_DAYS}

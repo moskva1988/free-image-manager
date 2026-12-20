@@ -39,16 +39,29 @@ def work(win, photos):
     return win.offer.is_visible()
 
 
-def test_no_offer_before_the_first_fifty_photos(window):
+def a_week_passed(win):
+    """As if the program was first started a week ago."""
+    win._offer_state.day = date.today().isoformat()
+
+
+def test_no_offer_in_the_first_week_however_much_is_done(window):
     win = window()
     assert not win.offer.is_visible()                     # never at start-up
-    assert not work(win, 20)                              # the first job
-    assert not work(win, 29)
-    assert work(win, 1)                                   # the fiftieth photo
+    assert not work(win, 5000)                            # a big first job: still nothing
+    assert win._offer_state.day == (date.today() + timedelta(days=7)).isoformat()
+
+
+def test_no_offer_before_500_photos(window):
+    win = window()
+    a_week_passed(win)
+    assert not work(win, 200)                             # the first job
+    assert not work(win, 299)
+    assert work(win, 1)                                   # the 500th photo
 
 
 def test_offer_comes_once_not_after_every_action(window):
     win = window()
+    a_week_passed(win)
     assert work(win, OFFER_AFTER_PHOTOS)
     win.offer.btn_later.click()
     for _ in range(10):                                   # ten more jobs the same day
@@ -58,6 +71,7 @@ def test_offer_comes_once_not_after_every_action(window):
 
 def test_unanswered_offer_is_not_shown_twice(window):
     win = window()
+    a_week_passed(win)
     assert work(win, OFFER_AFTER_PHOTOS)
     first = win.offer.bar
     assert work(win, 500) and win.offer.bar is first      # still the same one on screen

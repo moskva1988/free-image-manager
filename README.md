@@ -201,7 +201,8 @@ tests/
 
 Free Image Manager is free. The **Support** button in the header opens a window
 with a link and a QR code. The program reminds about it rarely: the first time
-after 50 photos, then not more often than once in two weeks, and not more
+not sooner than a week after its first start and after 500 photos, then
+after 500 photos more and not more often than once in two weeks, and not more
 often than once a month after the Support window was opened. It never needs
 the internet and sends nothing anywhere.
 
