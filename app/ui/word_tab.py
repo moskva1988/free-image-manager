@@ -859,9 +859,11 @@ class WordTab(QWidget):
     def _request_draw(self):
         if self._renderer is None:
             return
+        # all of it is gathered before the token moves on: a token that nothing was asked for would
+        # make the answer still on its way look stale, and nothing would ever replace it
+        asked = (self.params(), self.page_preview.wanted_dpi(), self.page_preview.visible_pages())
         self._token += 1
-        self._renderer.request(self._token, self.params(), self.page_preview.wanted_dpi(),
-                               self.page_preview.visible_pages())
+        self._renderer.request(self._token, *asked)
 
     def _on_drawn(self, token, result):
         # a change made since this was asked for is about to be asked for itself:
